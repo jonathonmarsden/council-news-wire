@@ -17,7 +17,7 @@ from dateutil import parser as date_parser
 from core.database import Database
 from core.exceptions import TransientPostError
 from core.poster import BlueSkyPoster
-from core.validator import is_valid_article
+from core.validator import REASONS, invalid_reason
 from core.utils import max_article_age_days
 from core.scrapers.base import NewsArticle
 
@@ -64,7 +64,16 @@ def process_articles(
     fresh_articles = []
     archived_articles = []
 
-    valid_articles = [a for a in articles if is_valid_article(a)]
+    # Every item left out is recorded with the rule that left it out, so
+    # "what was not carried, and why" can be answered from the database.
+    uncarried: List[Dict] = []
+    valid_articles = []
+    for a in articles:
+        reason = invalid_reason(a)
+        if reason is None:
+            valid_articles.append(a)
+        else:
+            uncarried.append({**a.to_dict(), "reason": reason})
     rejected_count = len(articles) - len(valid_articles)
     if rejected_count > 0:
         print(f"  Rejected {rejected_count} articles as invalid garbage content.")
@@ -93,11 +102,30 @@ def process_articles(
         else:
             archived_articles.append(article)
 
+    duplicate_titles: List[Dict] = []
+    saved_fresh: List[Dict] = []
+
     fresh_data = [a.to_dict() for a in fresh_articles]
-    new_fresh_count = db.add_articles_bulk(fresh_data, state_code, status='new')
+    new_fresh_count = db.add_articles_bulk(
+        fresh_data, state_code, status='new',
+        duplicate_titles=duplicate_titles, saved=saved_fresh)
 
     archived_data = [a.to_dict() for a in archived_articles]
-    new_archived_count = db.add_articles_bulk(archived_data, state_code, status='archived')
+    new_archived_count = db.add_articles_bulk(
+        archived_data, state_code, status='archived',
+        status_reason=f"already more than {max_age} days old when first seen",
+        duplicate_titles=duplicate_titles)
+
+    uncarried.extend({**a, "reason": "duplicate_title"} for a in duplicate_titles)
+    db.record_uncarried(uncarried, state_code)
+
+    # New stories queued, per council that returned anything: the number
+    # that says whether a scraper is still producing news, which "items
+    # found" cannot.
+    saved_by_council: Dict[str, int] = {a.council_id: 0 for a in articles}
+    for a in saved_fresh:
+        saved_by_council[a['council_id']] = saved_by_council.get(a['council_id'], 0) + 1
+    db.set_articles_saved(saved_by_council)
 
     total_found = len(articles)
     total_new_db = new_fresh_count + new_archived_count
@@ -107,6 +135,12 @@ def process_articles(
     print(f"  - {new_fresh_count} new fresh articles (queued)")
     print(f"  - {new_archived_count} new archived articles (too old)")
     print(f"  - {duplicates} duplicates (already known)")
+    if uncarried:
+        by_reason: Dict[str, int] = {}
+        for u in uncarried:
+            by_reason[u['reason']] = by_reason.get(u['reason'], 0) + 1
+        shown = ", ".join(f"{r} {n}" for r, n in sorted(by_reason.items()))
+        print(f"  - {len(uncarried)} not carried ({shown})")
     if dateless_by_council:
         shown = ", ".join(f"{c}({n})" for c, n in sorted(dateless_by_council.items()))
         print(f"  ⚠️ Dateless articles (check date_selector for): {shown}")
@@ -188,9 +222,10 @@ def post_articles(
                 except (ValueError, TypeError) as e:
                     print(f"Warning: Failed to parse date '{d}': {e}")
 
-        if not is_valid_article(article):
+        reason = invalid_reason(article)
+        if reason is not None:
             print(f"⚠️ Skipping invalid article (metadata/garbage): {article.get('title', 'Unknown')}")
-            db.mark_as_rejected(article['url'], "REJECTED_VALIDATION")
+            db.mark_as_rejected(article['url'], "REJECTED_VALIDATION", REASONS[reason])
             continue
 
         council_config = council_lookup.get(c_id, {})
@@ -246,6 +281,7 @@ def post_articles(
                 time.sleep(2)
         else:
             print(f"⚠️ Rejected: {article['title'][:30]}... (permanently skipping)")
-            db.mark_as_rejected(article['url'], "REJECTED_POSTER_VALIDATION")
+            db.mark_as_rejected(article['url'], "REJECTED_POSTER_VALIDATION",
+                                getattr(poster, 'last_reject_reason', None))
 
     print(f"\n✅ Posted {posted_count} articles")
