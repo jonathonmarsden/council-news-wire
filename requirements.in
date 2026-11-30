@@ -1,0 +1,21 @@
+# What the service needs to run. Edit this file, then rebuild the lock:
+#
+#   uv pip compile --universal --python-version 3.10 --generate-hashes requirements.in -o requirements.txt
+#
+# (3.10 is the Python in the production image). requirements.txt is the
+# lock: every package, direct or not, at one exact version with hashes.
+# It is what the image and CI install, with --require-hashes.
+requests>=2.32.4
+beautifulsoup4>=4.12.0
+atproto>=0.0.55
+python-dateutil>=2.8.2
+python-dotenv>=1.2.4
+curl_cffi>=0.5.10
+lxml>=6.1.3
+SQLAlchemy>=2.0.0
+alembic>=1.13.0
+psycopg2-binary>=2.9.13
+pytz>=2026.6
+Pillow>=10.3.0  # renders the branded fallback link card (core/card_image.py)
+
+playwright==1.58.0  # MUST match the Dockerfile base image (mcr playwright/python:v1.58.0) — browsers are baked in; a version drift means "Executable doesn't exist at /ms-playwright"

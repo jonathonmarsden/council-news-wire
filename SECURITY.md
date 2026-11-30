@@ -38,7 +38,8 @@ The service is deliberately built with a small attack surface:
   dedicated host with no inbound exposure.
 - **Integrity.** Publishing uses an atomic claim so an article is posted at
   most once, even across concurrent runs or a crash mid-operation.
-- **Supply chain.** Dependencies are pinned, dependency alerts are enabled,
+- **Supply chain.** Dependencies are locked to exact versions with hashes, the
+  base image is pinned by digest, dependency alerts are enabled,
   and CI runs the test suite on every change across supported Python versions.
 
 ## Responsible crawling

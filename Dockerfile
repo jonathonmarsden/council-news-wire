@@ -1,5 +1,8 @@
-# Use Official Playwright image (includes Python & Browsers)
-FROM mcr.microsoft.com/playwright/python:v1.58.0-jammy
+# Use Official Playwright image (includes Python & Browsers).
+# Pinned by digest as well as tag, so a rebuild cannot pick up a different
+# image published under the same tag. When changing the version, change the
+# digest with it (and the playwright line in requirements.in).
+FROM mcr.microsoft.com/playwright/python:v1.58.0-jammy@sha256:c1e343b7b87378c141932097768f543165a2e1352ffea90078667bf98c41a1f7
 
 # Set working directory
 WORKDIR /app
@@ -22,8 +25,11 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies
+# requirements.txt is a lock: exact versions with hashes. --require-hashes
+# makes pip refuse anything not listed, or whose file differs from the one
+# that was reviewed, so a rebuild installs the same code every time.
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --require-hashes -r requirements.txt
 # Browsers are already included in this base image
 
 # Copy project files

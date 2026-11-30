@@ -66,13 +66,13 @@ Councils are configuration, not code: adding one is a JSON entry in
 
 ## Quick start
 
-Requires Python 3.9+ and Docker (for PostgreSQL).
+Requires Python 3.10+ and Docker (for PostgreSQL).
 
 ```bash
 git clone https://github.com/jonathonmarsden/council-news-wire.git
 cd council-news-bot
 cp .env.example .env          # set DATABASE_URL; Bluesky credentials only if posting
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt
 docker compose up -d db
 alembic upgrade head
 
