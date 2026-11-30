@@ -1,5 +1,5 @@
 import re
-from typing import Dict, List, Tuple, Union
+from typing import Dict, List, Optional, Tuple, Union
 
 from core.constants import GARBAGE_TITLES, GENERIC_TITLES, ADDRESS_MARKERS
 
@@ -22,12 +22,27 @@ URL_FORBIDDEN_PREFIXES = ("mailto:", "tel:")
 URL_BAD_SUBSTRINGS = ["/login", "/signin", "?share=", "utm_source=facebook"]
 
 
-def is_valid_article(article_obj: Union[dict, object]) -> bool:
+# Why a title is not treated as a news item. The codes are stored with every
+# item dropped (uncarried_items.reason) and are the published list of rules,
+# so change one only together with docs/WHAT_IS_NOT_CARRIED.md.
+REASONS = {
+    "title_missing": "no title",
+    "title_too_short": "title shorter than five characters",
+    "title_numeric": "title is only a number",
+    "title_navigation": "title is a navigation label such as Home or Read more",
+    "title_address": "title starts with a number and names a street or road",
+    "title_metadata": "title is a 'Posted <date>' label",
+    "title_copyright": "title is a copyright footer",
+    "title_placeholder": "title is a placeholder such as Untitled",
+}
+
+
+def invalid_reason(article_obj: Union[dict, object]) -> Optional[str]:
     """
-    Check if article content looks like a real news item.
+    The rule that stops this item being treated as news, or None if it passes.
 
     Accepts a NewsArticle object or a plain dict (as stored in the database).
-    Returns False for garbage, navigation, address-like, or metadata titles.
+    Returns a key of REASONS.
     """
     if isinstance(article_obj, dict):
         title = article_obj.get('title')
@@ -35,41 +50,46 @@ def is_valid_article(article_obj: Union[dict, object]) -> bool:
         title = getattr(article_obj, 'title', None)
 
     if not title or not title.strip():
-        return False
+        return "title_missing"
 
-    # Strip private-use-area characters (icon-font glyphs, e.g.  used
+    # Strip private-use-area characters (icon-font glyphs, e.g. \uf054 used
     # for "read more" arrows) before evaluating — they carry no text meaning.
-    title = re.sub(r'[-]', '', title).strip()
+    title = re.sub(r'[\ue000-\uf8ff]', '', title).strip()
 
     if not title:
-        return False
+        return "title_missing"
 
     if len(title) < 5:
-        return False
+        return "title_too_short"
 
-    # Reject purely numeric values (e.g. "2026", "6175")
+    # Purely numeric values (e.g. "2026", "6175")
     if title.replace('-', '').replace(' ', '').isdigit():
-        return False
+        return "title_numeric"
 
     if title.lower() in GENERIC_TITLES:
-        return False
+        return "title_navigation"
 
-    # Reject address-like titles (e.g. "Lot 112 Smith St")
+    # Address-like titles (e.g. "112 Smith St")
     if title[0].isdigit() and any(x in title.lower() for x in ADDRESS_MARKERS):
-        return False
+        return "title_address"
 
-    # Reject metadata titles (e.g. "Posted 04 December 2025")
+    # Metadata titles (e.g. "Posted 04 December 2025")
     if title.lower().startswith('posted ') and any(c.isdigit() for c in title):
-        return False
+        return "title_metadata"
 
-    # Reject copyright footers (e.g. "© 2025 Shire of ...")
+    # Copyright footers (e.g. "© 2025 Shire of ...")
     if title.startswith('©') or title.startswith('&copy;'):
-        return False
+        return "title_copyright"
 
     if title.lower() in GARBAGE_TITLES:
-        return False
+        return "title_placeholder"
 
-    return True
+    return None
+
+
+def is_valid_article(article_obj: Union[dict, object]) -> bool:
+    """True if the title looks like a real news item (see invalid_reason)."""
+    return invalid_reason(article_obj) is None
 
 
 def validate_post(text: str, title: str, excerpt: str, url: str, hashtags: List[str], facets: List[Tuple[int, int]]) -> List[str]:

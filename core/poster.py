@@ -337,8 +337,12 @@ class BlueSkyPoster:
         # SAFETY VALVE: Clean and validate title before posting
         title = self._sanitize_title(title)
         
+        # Why the last article was refused, for the record kept with it.
+        self.last_reject_reason = None
+
         if len(title) > 250:
             print(f"Skipping post: Title too long ({len(title)} chars). Check scraper for {council_name}.")
+            self.last_reject_reason = f"title too long ({len(title)} characters)"
             return None
         
         # Build the link card first: whether one is attached decides how much
@@ -414,6 +418,7 @@ class BlueSkyPoster:
 
             if validation_errors:
                 print(f"Skipping post: Validation failed for {council_name} ({'; '.join(validation_errors)})")
+                self.last_reject_reason = "; ".join(validation_errors)
                 return None
         
         try:
@@ -444,6 +449,7 @@ class BlueSkyPoster:
             status = getattr(getattr(e, 'response', None), 'status_code', None)
             if status is not None and 400 <= status < 500 and status not in (401, 408, 429):
                 print(f"Failed to post (rejected by API, HTTP {status}): {e}")
+                self.last_reject_reason = f"Bluesky refused the post (HTTP {status})"
                 return None
             raise TransientPostError(f"send_post failed ({status or type(e).__name__}): {e}") from e
     

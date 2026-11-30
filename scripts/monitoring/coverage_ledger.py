@@ -121,6 +121,48 @@ def build_facts(db, now: datetime, window_days: int = WINDOW_DAYS,
     return facts
 
 
+def not_carried(db, now: datetime, window_days: int = WINDOW_DAYS) -> Dict:
+    """What was left out in the window, by rule, with the councils most affected.
+
+    Two sources: items dropped before storage (uncarried_items) and stored
+    stories that were archived, suppressed, rejected or abandoned (articles).
+    A rule that suddenly accounts for most of one council's items is usually
+    a rule dropping real stories, which is what this is here to show.
+    """
+    from sqlalchemy import func
+    from core.models import Article, UncarriedItem
+
+    since = now - timedelta(days=window_days)
+    by_reason: Counter = Counter()
+    by_council: Dict[str, Counter] = defaultdict(Counter)
+    with db.get_session() as s:
+        for cid, reason, n in s.query(UncarriedItem.council_id, UncarriedItem.reason, func.count(UncarriedItem.id)) \
+                .filter(UncarriedItem.first_seen_at >= since) \
+                .group_by(UncarriedItem.council_id, UncarriedItem.reason).all():
+            by_reason[reason] += n
+            by_council[reason][cid] += n
+        for cid, status, n in s.query(Article.council_id, Article.status, func.count(Article.id)) \
+                .filter(Article.first_seen_at >= since,
+                        Article.status.in_(("archived", "suppressed_too_old", "rejected", "failed"))) \
+                .group_by(Article.council_id, Article.status).all():
+            by_reason[status] += n
+            by_council[status][cid] += n
+    return {
+        "by_reason": dict(by_reason.most_common()),
+        "top_councils": {r: c.most_common(3) for r, c in by_council.items()},
+    }
+
+
+def render_not_carried(nc: Dict) -> str:
+    if not nc.get("by_reason"):
+        return "Not carried in the window: nothing recorded"
+    lines = ["NOT CARRIED IN THE WINDOW (rule, items, councils most affected)"]
+    for reason, n in nc["by_reason"].items():
+        top = ", ".join(f"{cid} {k}" for cid, k in nc["top_councils"].get(reason, []))
+        lines.append(f"  {reason:22}{n:6}  {top}")
+    return "\n".join(lines)
+
+
 def median_gap_days(stamps: Iterable[datetime]) -> Optional[float]:
     """Median gap between a council's posting days (same-day posts count once)."""
     days = sorted({t.date() for t in stamps})
@@ -200,6 +242,11 @@ def main() -> int:
     councils = load_councils(args.states_dir)
     ledger = build_ledger(councils, load_health(db), build_facts(db, now, args.window_days), now, args.window_days)
     text = render(ledger)
+    try:
+        ledger["not_carried"] = not_carried(db, now, args.window_days)
+        text += "\n" + render_not_carried(ledger["not_carried"])
+    except Exception as e:  # a database from before the uncarried_items table
+        print(f"(not-carried summary skipped: {e})")
     print(text)
     if args.json:
         args.json.write_text(json.dumps(ledger, default=str, indent=1), encoding="utf-8")

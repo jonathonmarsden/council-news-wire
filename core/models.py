@@ -42,6 +42,39 @@ class Article(Base):
     # 'none' (no card) | 'failed' (fetch or upload failed)
     image_status: Mapped[Optional[str]] = mapped_column(String, nullable=True, index=True)
 
+    # Why a stored story was not published, in words a person can read:
+    # set whenever status becomes archived, suppressed_too_old, rejected or
+    # failed. NULL for stories that were posted or are still queued.
+    status_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
+class UncarriedItem(Base):
+    """An item a scraper returned that never became a stored story.
+
+    Two rules drop items before they reach the articles table: the title
+    checks (navigation links, bare numbers, address-like titles) and the
+    repeated-headline guard. Until this table existed nothing recorded them,
+    so "what did we leave out, and why" had no answer and a rule that was
+    wrongly dropping real stories could not be found.
+
+    One row per URL: seeing the same item again updates last_seen_at and
+    seen_count instead of adding a row, so a navigation link scraped twice a
+    day for a year is still one row.
+    """
+    __tablename__ = "uncarried_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    url: Mapped[str] = mapped_column(String, unique=True, nullable=False, index=True)
+    council_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    state: Mapped[str] = mapped_column(String, nullable=False)
+    title: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # A short code from core.validator.REASONS, or 'duplicate_title'.
+    reason: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    seen_count: Mapped[int] = mapped_column(Integer, default=1, server_default='1')
+
 class CouncilHealth(Base):
     __tablename__ = "council_health"
     

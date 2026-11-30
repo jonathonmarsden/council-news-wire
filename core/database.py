@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.dialects.postgresql import insert as pg_upsert
 
-from core.models import Base, Article, CouncilHealth, ScraperStats, LogEvent, RunSummary
+from core.models import Base, Article, CouncilHealth, ScraperStats, LogEvent, RunSummary, UncarriedItem
 from core.utils import max_article_age_days
 
 class Database:
@@ -184,8 +184,18 @@ class Database:
         )
         return session.execute(stmt).first() is not None
 
-    def add_articles_bulk(self, articles: List[Dict], state: str, status: str = 'new') -> int:
-        """Add multiple articles using bulk insert ignore logic."""
+    def add_articles_bulk(self, articles: List[Dict], state: str, status: str = 'new',
+                          status_reason: Optional[str] = None,
+                          duplicate_titles: Optional[List[Dict]] = None,
+                          saved: Optional[List[Dict]] = None) -> int:
+        """Add multiple articles using bulk insert ignore logic.
+
+        status_reason is stored with each new row (why it is not queued).
+        duplicate_titles and saved, when given, are lists this method appends
+        to: the items dropped by the repeated-headline guard, and the items
+        actually inserted. They let the caller record what was left out and
+        count new stories per council.
+        """
         if not articles:
             return 0
 
@@ -208,6 +218,8 @@ class Database:
                 # genuinely annual notice is not suppressed a year later.
                 if self._recent_duplicate_title(session, a.get('title'),
                                                 a.get('council_id')):
+                    if duplicate_titles is not None:
+                        duplicate_titles.append(a)
                     continue
                 session.add(Article(
                     url=a['url'],
@@ -216,7 +228,8 @@ class Database:
                     date=self._coerce_date(a.get('date')),
                     excerpt=a.get('excerpt'),
                     state=state,
-                    status=status
+                    status=status,
+                    status_reason=status_reason,
                 ))
                 # Per-row commit: a concurrent run inserting the same URL
                 # between our SELECT and a single batch commit used to raise
@@ -224,9 +237,77 @@ class Database:
                 try:
                     session.commit()
                     count += 1
+                    if saved is not None:
+                        saved.append(a)
                 except IntegrityError:
                     session.rollback()
         return count
+
+    def record_uncarried(self, items: List[Dict], state: str) -> int:
+        """Record items that were dropped before becoming stored stories.
+
+        Each item is a dict with url, council_id, title, date and reason.
+        One row per URL: a repeat sighting bumps last_seen_at and seen_count.
+        Returns the number of new rows. Never raises: this is a record of
+        what was left out, and must not stop the stories that were kept.
+        """
+        new_rows = 0
+        try:
+            with self.get_session() as session:
+                for item in {i['url']: i for i in items if i.get('url')}.values():
+                    obj = session.execute(
+                        select(UncarriedItem).where(UncarriedItem.url == item['url'])
+                    ).scalar_one_or_none()
+                    if obj:
+                        obj.last_seen_at = func.now()
+                        obj.seen_count = (obj.seen_count or 1) + 1
+                        obj.reason = item['reason']
+                    else:
+                        session.add(UncarriedItem(
+                            url=item['url'],
+                            council_id=item['council_id'],
+                            state=state,
+                            title=item.get('title'),
+                            date=self._coerce_date(item.get('date')),
+                            reason=item['reason'],
+                            seen_count=1,
+                        ))
+                        new_rows += 1
+                    try:
+                        session.commit()
+                    except IntegrityError:
+                        session.rollback()
+        except Exception as e:
+            print(f"Warning: could not record uncarried items: {e}")
+        return new_rows
+
+    def set_articles_saved(self, saved_by_council: Dict[str, int],
+                           within_minutes: int = 180) -> None:
+        """Write the number of new stories stored into each council's most
+        recent scraper_stats row.
+
+        log_scraper_run is called as each council finishes, before validation,
+        de-duplication and the age filter, so articles_saved was always 0 and
+        "found 10" could not be told apart from "found 10, all seen before".
+        Never raises, for the same reason as record_uncarried.
+        """
+        if not saved_by_council:
+            return
+        cutoff = datetime.utcnow() - timedelta(minutes=within_minutes)
+        try:
+            with self.get_session() as session:
+                for council_id, n in saved_by_council.items():
+                    row_id = session.execute(
+                        select(func.max(ScraperStats.id)).where(
+                            ScraperStats.council_id == council_id,
+                            ScraperStats.run_at >= cutoff)
+                    ).scalar()
+                    if row_id is not None:
+                        session.execute(update(ScraperStats).where(ScraperStats.id == row_id)
+                                        .values(articles_saved=n))
+                session.commit()
+        except Exception as e:
+            print(f"Warning: could not record saved counts: {e}")
 
     # Dead-letter an article after this many failed (transient) post attempts
     MAX_POST_ATTEMPTS = 5
@@ -271,7 +352,7 @@ class Database:
             ).scalar_one()
         return n > 0
 
-    def mark_as_rejected(self, url: str, reason: str):
+    def mark_as_rejected(self, url: str, reason: str, detail: Optional[str] = None):
         """
         Permanently reject an article (validation failure / API 4xx).
         Leaves posted_at NULL so posting stats don't count rejections;
@@ -281,7 +362,8 @@ class Database:
             stmt = update(Article).where(Article.url == url).values(
                 posted_at=None,
                 posted_to_handle=reason,
-                status='rejected'
+                status='rejected',
+                status_reason=detail or reason,
             )
             session.execute(stmt)
             session.commit()
@@ -318,6 +400,8 @@ class Database:
             dead = obj.attempt_count >= self.MAX_POST_ATTEMPTS
             if dead:
                 obj.status = 'failed'
+                obj.status_reason = (f"gave up after {self.MAX_POST_ATTEMPTS} "
+                                     "failed attempts to post")
             session.commit()
             return dead
 
@@ -378,6 +462,8 @@ class Database:
                     # consistent with mark_as_posted; datetime.now() here was
                     # container-local Sydney time mixed into UTC data)
                     o.status = 'suppressed_too_old'
+                    o.status_reason = (f"still queued when it passed "
+                                       f"{max_article_age_days()} days old")
                     o.posted_at = func.now()
                 else:
                     raw_articles.append({

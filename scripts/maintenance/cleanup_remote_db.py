@@ -90,6 +90,9 @@ RETENTION_DAYS = {
     "scraper_stats": 90,   # per-council run rows; 90 days covers seasonal trends
     "run_summaries": 90,
     "log_events": 30,      # verbose; 30 days is plenty for incident review
+    # Items not carried, by the day last seen: one still on a council's page
+    # is refreshed every run and so kept; one gone for a year is dropped.
+    "uncarried_items": 365,
 }
 
 
@@ -109,7 +112,7 @@ def prune_telemetry(db, retention=None):
     with db.get_session() as session:
         inspector = sa_inspect(session.get_bind())
         present = set(inspector.get_table_names())
-        preferred = ("created_at", "timestamp", "run_at", "started_at", "recorded_at")
+        preferred = ("created_at", "timestamp", "run_at", "started_at", "recorded_at", "last_seen_at")
         for table, days in retention.items():
             if table not in present:
                 continue
