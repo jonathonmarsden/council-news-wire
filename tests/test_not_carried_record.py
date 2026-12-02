@@ -25,7 +25,7 @@ def uncarried(db):
 def test_every_title_rule_has_a_published_reason():
     cases = {
         "": "title_missing", "Hi": "title_too_short", "2026-27": "title_numeric",
-        "Contact Us": "title_navigation", "1 Smith Street redevelopment": "title_address",
+        "Contact Us": "title_navigation",
         "Posted 04 December 2025": "title_metadata",
         "© 2025 Shire of Example": "title_copyright", "Untitled": "title_placeholder",
     }
@@ -34,6 +34,22 @@ def test_every_title_rule_has_a_published_reason():
         assert reason in REASONS
         assert is_valid_article({"title": title}) is False
     assert invalid_reason({"title": "Council approves new park"}) is None
+
+
+def test_headlines_starting_with_a_number_are_carried():
+    """The seven real stories the old number-and-road rule stopped in its
+    first two recorded days. It never stopped an address."""
+    for title in (
+        "2026 Old Vasse Road construction",
+        "2026 Street Stall Applications",
+        "2026 Road Resealing Program",
+        "40km/h Initiative to Improve Road Safety Across Perth's Inner-City",
+        "2026/27 Road Resealing Program Underway",
+        "2027 Street Stall Bookings Open Monday 9 November 2026",
+        "2026/2027 budget prioritises roads, recreation and enhanced amenity",
+        "5 road closures this weekend",
+    ):
+        assert invalid_reason({"title": title}) is None
 
 
 def test_invalid_title_is_recorded_not_stored(db):

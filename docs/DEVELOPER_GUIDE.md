@@ -28,7 +28,7 @@ council-news-bot/
 │   ├── database.py                # Database class — all DB operations
 │   ├── poster.py                  # BlueSkyPoster — ATProto posting
 │   ├── validator.py               # Post validation (title, excerpt, URL, hashtags, facets)
-│   ├── constants.py               # GARBAGE_TITLES, GENERIC_TITLES, ADDRESS_MARKERS
+│   ├── constants.py               # GARBAGE_TITLES, GENERIC_TITLES
 │   ├── exceptions.py              # Custom exception hierarchy
 │   ├── timezone_utils.py          # DST-aware timezone helpers, STATE_TIMEZONES
 │   ├── utils.py                   # setup_logging, URL helpers

@@ -90,6 +90,11 @@ except ImportError:
     CLOUDSCRAPER_AVAILABLE = False
 
 
+# Zero-width space, word joiner and byte-order mark. The zero-width joiner
+# and non-joiner are left alone: emoji sequences and some scripts need them.
+_ZERO_WIDTH = {0x200B: None, 0x2060: None, 0xFEFF: None}
+
+
 @dataclass
 class NewsArticle:
     """Represents a news article from a council website."""
@@ -103,6 +108,11 @@ class NewsArticle:
     
     def __post_init__(self):
         """Sanitize fields after initialization."""
+        # Zero-width characters pasted into a headline by a CMS editor are
+        # invisible but end up in the post and break title matching
+        # (City of Marion, December 2026).
+        if self.title:
+            self.title = self.title.translate(_ZERO_WIDTH).strip()
         # Ensure URL is ASCII-safe (fix mojibake like smart quotes or em-dashes)
         if self.url:
              # Safe characters include common URL symbols. 
