@@ -16,7 +16,6 @@ are recorded in the `uncarried_items` table.
 | `title_too_short` | The title is shorter than five characters. |
 | `title_numeric` | The title is only a number, such as "2026". |
 | `title_navigation` | The title is a navigation label: Home, News, Search, Read more, Contact us and similar. |
-| `title_address` | The title starts with a number and contains "street", "road", "avenue", "highway", "drive" or "lot". |
 | `title_metadata` | The title is a "Posted 4 December 2025" label. |
 | `title_copyright` | The title is a copyright footer. |
 | `title_placeholder` | The title is a placeholder such as "Untitled". |
@@ -36,9 +35,6 @@ Applied to stored stories. These are recorded on the story itself, in
 
 - A few scrapers read only the first ten items on a page. Items beyond the
   tenth are not read and so are not recorded.
-- `title_address` is broader than intended: it also stops a headline such as
-  "5 road closures this weekend". It will be narrowed once the record shows
-  what it has been stopping.
 - An undated item is treated as new when first seen.
 
 ## Looking at the record
@@ -46,3 +42,9 @@ Applied to stored stories. These are recorded on the story itself, in
 `python scripts/monitoring/coverage_ledger.py` prints, after the coverage
 table, the number of items left out in the last 30 days by rule and the
 councils each rule affected most.
+
+## Rules removed
+
+- A rule that stopped titles starting with a number and containing "street",
+  "road" or similar was removed in December 2026. In the first two days of
+  the record it stopped seven items, all real stories, and no addresses.

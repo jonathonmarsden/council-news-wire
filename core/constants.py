@@ -1,7 +1,7 @@
 """
 Centralized constants for the Council News Bot.
 """
-from typing import List, Set
+from typing import Set
 
 # Phrases that indicate an article is not a news item
 GARBAGE_TITLES: Set[str] = {
@@ -28,11 +28,6 @@ GENERIC_TITLES: Set[str] = {
     'read moreabout',
     'read more about',
 }
-
-# Substrings detection for address-like titles
-ADDRESS_MARKERS: List[str] = [
-    'street', 'road', 'avenue', ' lot ', 'highway', ' dr ', ' drive'
-]
 
 # File system paths
 # (Can be expanded later to replace config.py/hardcoded paths)
