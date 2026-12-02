@@ -529,17 +529,15 @@
     {
       "id": "marion",
       "name": "City of Marion",
-      "news_url": "https://www.marion.sa.gov.au/about-council/news",
+      "news_url": "https://www.marion.sa.gov.au/council/news",
+      "scraper": "curl_scraper",
       "enabled": true,
-      "parser": "html",
       "use_curl": true,
-      "selectors": {
-        "container": "div.listing__item",
-        "title": "h3.listing__heading",
-        "date": "p.listing__subheading",
-   "excerpt": "p.listing__summary",
-        "link": "h3.listing__heading a"
-      },
+      "item_selector": "#news-listing-results > li",
+      "title_selector": "h4 a",
+      "link_selector": "h4 a",
+      "date_selector": "time",
+      "excerpt_selector": "article > p",
       "population": 96915,
       "region": "Adelaide Metro"
     },

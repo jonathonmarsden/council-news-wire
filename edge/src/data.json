@@ -1739,7 +1739,7 @@
    "id": "bass-coast",
    "name": "Bass Coast Shire Council",
    "state": "vic",
-   "news_url": "https://www.basscoast.vic.gov.au/about-council/news-listing"
+   "news_url": "https://www.basscoast.vic.gov.au/Your-Council/News"
   },
   "bassendean": {
    "id": "bassendean",
@@ -3413,7 +3413,7 @@
    "id": "marion",
    "name": "City of Marion",
    "state": "sa",
-   "news_url": "https://www.marion.sa.gov.au/about-council/news"
+   "news_url": "https://www.marion.sa.gov.au/council/news"
   },
   "maroondah": {
    "id": "maroondah",

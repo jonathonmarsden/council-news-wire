@@ -295,3 +295,12 @@ class TestScraperRegistryInvariant:
                    "scraper": scraper_type}
             # Should construct without raising (no network call here).
             assert ScraperFactory.create_scraper(cfg) is not None
+
+
+def test_zero_width_characters_are_stripped_from_titles():
+    """City of Marion's CMS emits headlines wrapped in zero-width spaces."""
+    from core.scrapers.base import NewsArticle
+    a = NewsArticle(council_id="marion", council_name="City of Marion",
+                    title="\u200b\u200bCoastal stories come to life\u200b",
+                    url="https://www.marion.sa.gov.au/news/coastal-stories")
+    assert a.title == "Coastal stories come to life"
