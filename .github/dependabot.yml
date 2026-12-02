@@ -1,10 +1,9 @@
 # Weekly dependency update PRs; security updates are also enabled in repo settings.
 version: 2
 updates:
-  - package-ecosystem: pip
-    directory: "/"
-    schedule: { interval: weekly }
-    open-pull-requests-limit: 5
+  # Python is not listed: requirements.txt is a lock built by uv, which
+  # Dependabot cannot rebuild. Use scripts/maintenance/update_lock.sh.
+  # Security alerts for Python packages still arrive from the repo settings.
   - package-ecosystem: npm
     directory: "/edge"
     schedule: { interval: weekly }
