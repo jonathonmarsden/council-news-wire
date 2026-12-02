@@ -223,7 +223,8 @@ def main():
 
     if embed:
         from discord_logger import send_discord_embed, DISCORD_WEBHOOK_ALERTS
-        if not send_discord_embed(DISCORD_WEBHOOK_ALERTS, embed):
+        # A red (system) alert pings the owner; a single council problem does not.
+        if not send_discord_embed(DISCORD_WEBHOOK_ALERTS, embed, mention=embed.get("color") == RED):
             print("Discord did not accept the alert; state not saved, will retry next run.")
             sys.exit(1)
         print("Sent: " + embed["title"])

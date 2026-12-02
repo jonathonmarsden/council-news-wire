@@ -174,9 +174,28 @@ def log_generic_report(title: str, description: str, color: int = 3447003) -> No
     send_discord_embed(DISCORD_WEBHOOK_LOGS, embed)
 
 
-def send_discord_embed(webhook_url: Optional[str], embed_dict: Dict, username: str = "Roundup News Bot") -> bool:
+def mention_fields(mention: bool, user_id: Optional[str] = None) -> Dict:
+    """The content and allowed_mentions for a message.
+
+    Only the owner can ever be pinged, and only when the caller asks: the id
+    comes from DISCORD_MENTION_USER_ID, never from message text, which
+    includes words taken from council pages and error messages.
+    """
+    if user_id is None:
+        user_id = os.environ.get("DISCORD_MENTION_USER_ID", "")
+    user_id = (user_id or "").strip()
+    if mention and user_id.isdigit() and 5 <= len(user_id) <= 25:
+        return {"content": f"<@{user_id}>", "allowed_mentions": {"users": [user_id]}}
+    return {"allowed_mentions": {"parse": []}}
+
+
+def send_discord_embed(webhook_url: Optional[str], embed_dict: Dict, username: str = "Roundup News Bot",
+                       mention: bool = False) -> bool:
     """Send one embed. True only if Discord accepted it, so a caller that
-    remembers what it reported can retry next run instead of losing it."""
+    remembers what it reported can retry next run instead of losing it.
+
+    mention=True pings the owner's phone; keep it for problems that mean
+    nothing is being published."""
     if not webhook_url:
         print("Discord webhook URL not configured; skipping log")
         return False
@@ -184,9 +203,7 @@ def send_discord_embed(webhook_url: Optional[str], embed_dict: Dict, username: s
     data = {
         "embeds": [embed_dict],
         "username": username,
-        # Embed text includes words taken from council pages and error
-        # messages; it must never be able to ping anyone.
-        "allowed_mentions": {"parse": []},
+        **mention_fields(mention),
     }
 
     return _send_webhook(webhook_url, data)
