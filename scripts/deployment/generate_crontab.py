@@ -257,9 +257,11 @@ def generate_staggered_crontab(slots: int = 6) -> str:
             # --scrape-only: ALL posting goes through the paced queue processor;
             # scrape runs posting too meant two uncoordinated posters (duplicate
             # posts + rate blowout). flock -s: don't start mid-deploy.
+            # `scraper`, not `bot`: the service that holds no account
+            # passwords (see docker-compose.yml).
             slot_lines.append(
                 f"{minute} {hour} * * * cd /opt/council-news-bot && "
-                f"{{ flock -s -w 300 {OPS_LOCK} timeout {TIMEOUT_SECONDS} docker compose run --rm --name {name} bot "
+                f"{{ flock -s -w 300 {OPS_LOCK} timeout {TIMEOUT_SECONDS} docker compose run --rm --name {name} scraper "
                 f"python3 main.py --state {state} --slots {slots} --slot {slot} --concurrency 4 --scrape-only; "
                 f"docker rm -f {name} >/dev/null 2>&1; }} "
                 f">> /var/log/council_bot_scraper.log 2>&1"

@@ -123,6 +123,12 @@ docker compose build 2>&1 | tail -2
 # replaced. --force-recreate guarantees the running container uses the new
 # image even when compose considers the service unchanged (the stale-image
 # bug of 2026-07-24).
+# The scraper service's settings: the few keys scraping needs, copied from
+# .env, so a change there (such as a wider age window after an outage)
+# reaches scrape jobs too.
+STEP=scrape-env
+[ ! -f scripts/deployment/make_scrape_env.sh ] || bash scripts/deployment/make_scrape_env.sh
+
 STEP=start
 flock -x -w 1500 .ops.lock sh -c \
   'docker compose up -d --remove-orphans && docker compose up -d --force-recreate --no-deps bot'
