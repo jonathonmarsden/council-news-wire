@@ -1,6 +1,8 @@
 services:
   bot:
     build: .
+    # Named so the scraper service below runs exactly the image built here.
+    image: council-news-wire:local
     container_name: council_news_bot
     restart: unless-stopped
     # Pass environment variables from .env file
@@ -34,6 +36,39 @@ services:
         condition: service_healthy
     # Run migrations, then idle. External cron jobs handle execution.
     command: sh -c "python -m alembic upgrade head && tail -f /dev/null"
+
+  # Scrape jobs run here, not in `bot`. This container reads council
+  # websites, which are outside our control, and for some councils runs a
+  # headless browser on them. It is given only what scraping needs
+  # (.env.scrape: the database address, proxy settings and the logging
+  # webhooks) and none of the account passwords, so a hostile page that got
+  # code running here could not post as any account.
+  # .env.scrape is written from .env by scripts/deployment/make_scrape_env.sh
+  # on every deploy. Started only by `docker compose run --rm scraper ...`.
+  scraper:
+    image: council-news-wire:local
+    pull_policy: never
+    profiles: ["jobs"]
+    env_file:
+      - path: .env.scrape
+        required: false
+    volumes:
+      - ./logs:/app/logs
+    environment:
+      - TZ=Australia/Sydney
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 3072M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      db:
+        condition: service_healthy
 
   db:
     image: postgres:15-alpine
