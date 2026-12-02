@@ -1,6 +1,6 @@
 # What the service needs to run. Edit this file, then rebuild the lock:
 #
-#   uv pip compile --universal --python-version 3.10 --generate-hashes requirements.in -o requirements.txt
+#   scripts/maintenance/update_lock.sh
 #
 # (3.10 is the Python in the production image). requirements.txt is the
 # lock: every package, direct or not, at one exact version with hashes.
