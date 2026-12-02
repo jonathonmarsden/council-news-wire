@@ -85,8 +85,9 @@ class TestIsValidArticle:
         assert is_valid_article({"title": "Home"}) is False
         assert is_valid_article({"title": "Contact Us"}) is False
 
-    def test_address_like(self):
-        assert is_valid_article({"title": "1 Smith Street redevelopment"}) is False
+    def test_number_and_road_titles_are_news(self):
+        # The address rule was removed: it only ever stopped real stories.
+        assert is_valid_article({"title": "1 Smith Street redevelopment"}) is True
 
     def test_metadata_title(self):
         assert is_valid_article({"title": "Posted 04 December 2025"}) is False

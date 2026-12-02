@@ -1,7 +1,7 @@
 import re
 from typing import Dict, List, Optional, Tuple, Union
 
-from core.constants import GARBAGE_TITLES, GENERIC_TITLES, ADDRESS_MARKERS
+from core.constants import GARBAGE_TITLES, GENERIC_TITLES
 
 MAX_TITLE_LEN = 250
 IDEAL_TITLE_LEN = 120
@@ -30,7 +30,6 @@ REASONS = {
     "title_too_short": "title shorter than five characters",
     "title_numeric": "title is only a number",
     "title_navigation": "title is a navigation label such as Home or Read more",
-    "title_address": "title starts with a number and names a street or road",
     "title_metadata": "title is a 'Posted <date>' label",
     "title_copyright": "title is a copyright footer",
     "title_placeholder": "title is a placeholder such as Untitled",
@@ -69,9 +68,11 @@ def invalid_reason(article_obj: Union[dict, object]) -> Optional[str]:
     if title.lower() in GENERIC_TITLES:
         return "title_navigation"
 
-    # Address-like titles (e.g. "112 Smith St")
-    if title[0].isdigit() and any(x in title.lower() for x in ADDRESS_MARKERS):
-        return "title_address"
+    # There was a rule here that dropped titles starting with a number and
+    # containing "road", "street" or similar, meant for bare addresses. Once
+    # dropped items were recorded, every one it stopped was a real story
+    # ("2026 Road Resealing Program", "40km/h Initiative to Improve Road
+    # Safety") and none was an address, so it was removed.
 
     # Metadata titles (e.g. "Posted 04 December 2025")
     if title.lower().startswith('posted ') and any(c.isdigit() for c in title):
