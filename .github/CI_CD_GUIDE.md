@@ -9,7 +9,7 @@ This repository has automated CI/CD workflows for safe, reliable deployments.
 **Trigger:** Push to `master`, `main`, or `develop`  
 **Purpose:** Test code quality before deploy  
 **What it does:**
-- Runs pytest tests (Python 3.9, 3.10, 3.11)
+- Runs pytest tests (Python 3.12, 3.13)
 - Lints code (flake8, black, isort)
 - Type checks (mypy)
 - Security scan (bandit)
