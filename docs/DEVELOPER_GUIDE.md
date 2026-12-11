@@ -48,7 +48,7 @@ council-news-bot/
 ├── docs/                          # Operational docs, hashtags_map.json
 ├── .github/workflows/             # CI: test.yml (tests + lint), feed_health.yml (daily off-site feed check)
 ├── docker-compose.yml             # bot + PostgreSQL 15
-├── Dockerfile                     # Playwright + Python 3.10
+├── Dockerfile                     # Playwright + Python 3.12
 └── requirements.txt
 ```
 

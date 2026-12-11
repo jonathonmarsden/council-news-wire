@@ -2,7 +2,10 @@
 # Pinned by digest as well as tag, so a rebuild cannot pick up a different
 # image published under the same tag. When changing the version, change the
 # digest with it (and the playwright line in requirements.in).
-FROM mcr.microsoft.com/playwright/python:v1.58.0-jammy@sha256:c1e343b7b87378c141932097768f543165a2e1352ffea90078667bf98c41a1f7
+# The noble (Ubuntu 24.04) variant ships Python 3.12. Pillow 13, the first
+# release with the 2026 security fixes, needs Python 3.11 or later; the jammy
+# variant stops at 3.10.
+FROM mcr.microsoft.com/playwright/python:v1.58.0-noble@sha256:678457c4c323b981d8b4befc57b95366bb1bb6aa30057b1269f6b171e8d9975a
 
 # Set working directory
 WORKDIR /app
@@ -10,7 +13,10 @@ WORKDIR /app
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    TZ="Australia/Sydney"
+    TZ="Australia/Sydney" \
+    PIP_BREAK_SYSTEM_PACKAGES=1
+# PIP_BREAK_SYSTEM_PACKAGES: Ubuntu 24.04 marks the system Python as externally
+# managed. This image exists only to run the bot, so installing into it is intended.
 
 # Install system dependencies
 # We need curl for the WAF bypass scraper, and tzdata for correct timezone

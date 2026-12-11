@@ -27,7 +27,7 @@ else
 fi
 
 for f in requirements requirements-dev; do
-  uv pip compile --quiet --universal --python-version 3.10 --generate-hashes \
+  uv pip compile --quiet --universal --python-version 3.12 --generate-hashes \
     --exclude-newer "$CUTOFF" "${UPGRADE[@]}" "$f.in" -o "$f.txt" \
     --custom-compile-command "scripts/maintenance/update_lock.sh"
 done
