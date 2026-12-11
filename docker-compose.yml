@@ -16,7 +16,7 @@ services:
     environment:
       - TZ=Australia/Sydney
       # DATABASE_URL is required (see .env example):
-      # DATABASE_URL=postgresql://councilbot:securepassword@db:5432/council_news
+      # It must carry the same password as POSTGRES_PASSWORD.
     # Resource limits (Prevent OOM freezes on 4GB VPS)
     deploy:
       resources:
@@ -76,7 +76,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: councilbot
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-securepassword}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (no default)}
       POSTGRES_DB: council_news
     volumes:
       - postgres_data:/var/lib/postgresql/data

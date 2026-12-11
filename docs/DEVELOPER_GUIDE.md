@@ -156,7 +156,7 @@ Migrations: `alembic upgrade head` (run automatically on container start).
 ## Environment Variables
 
 ```
-DATABASE_URL=postgresql://councilbot:password@db:5432/council_news
+# DATABASE_URL: copy the form from .env.example and insert your POSTGRES_PASSWORD
 
 # One set per state:
 BLUESKY_HANDLE_VIC=roundupnewsbotvic.bsky.social
