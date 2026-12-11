@@ -32,8 +32,8 @@ def test_running_check_is_pending():
 
 
 def test_failed_check_fails_even_if_others_are_running():
-    runs = [run("test (3.10)", "failure"), run("docker", None, "in_progress")]
-    assert cs.evaluate(runs) == ("fail", "test (3.10)")
+    runs = [run("test (3.12)", "failure"), run("docker", None, "in_progress")]
+    assert cs.evaluate(runs) == ("fail", "test (3.12)")
 
 
 def test_a_rerun_that_passes_replaces_the_failure():
