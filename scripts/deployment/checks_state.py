@@ -21,7 +21,7 @@ REPO = "jonathonmarsden/council-news-wire"
 # The checks that must pass. The Python version the server runs, and the
 # image build, matter most; the other versions guard against a lock that
 # only installs on one of them.
-REQUIRED = ("test (3.10)", "test (3.11)", "test (3.12)", "docker")
+REQUIRED = ("test (3.12)", "test (3.13)", "docker")
 FAILED = {"failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"}
 
 
