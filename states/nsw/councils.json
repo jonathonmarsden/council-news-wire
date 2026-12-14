@@ -1017,7 +1017,7 @@
       "enabled": true,
       "population": 10260,
       "region": "Central West",
-      "item_selector": "li:has(> h6 a[href*='/news/'])",
+      "item_selector": "li:has(> h6):has(a[href*='/news/'])",
       "title_selector": "h6 a",
       "link_selector": "h6 a",
       "date_selector": "span.mainItemDate, span.subItemDate"
@@ -1298,10 +1298,14 @@
       "id": "muswellbrook-shire-council",
       "name": "Muswellbrook Shire Council",
       "news_url": "https://www.muswellbrook.nsw.gov.au/latest-news/",
-      "scraper": "wordpress_scraper",
+      "scraper": "card_scraper",
       "enabled": true,
       "population": 17230,
-      "region": "Hunter"
+      "region": "Hunter",
+      "item_selector": "article.blog-card",
+      "title_selector": ".blog-card__title",
+      "link_selector": "a.blog-card__link",
+      "date_selector": "time.blog-card__date"
     },
     {
       "id": "nambucca-valley-council",
