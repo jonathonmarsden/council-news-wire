@@ -98,7 +98,7 @@ export function feedPath(path: string): string | null {
 
 // Part of the cache key for pages. Raise it when a page's markup changes, so a
 // deploy shows at once instead of when the last copies expire.
-const PAGE_VERSION = "2";
+const PAGE_VERSION = "3";
 
 /** The edge cache key for a request: the path plus only the parameters that
  *  change the answer. Anything else in the query string is dropped, so adding
@@ -238,7 +238,7 @@ details{font-size:.92rem;color:var(--text-2)}summary{cursor:pointer;color:var(--
 .way{background:var(--surface);border:1px solid var(--accent);border-radius:8px;margin-bottom:.45rem}
 .way>summary{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:46px;padding:.4rem .9rem;font-size:.95rem;font-weight:600;color:var(--accent);list-style:none;border-radius:7px}
 .way>summary::-webkit-details-marker{display:none}.way>summary::after{content:"+";font-size:1.25rem;line-height:1}.way[open]>summary::after{content:"\\2212"}
-.way.first>summary{background:var(--accent);color:var(--on)}.way>div{padding:.3rem .9rem 1rem}.way p{margin:.6rem 0}.way .btn{padding:.6rem 1rem}.way ol{margin:.6rem 0;padding-left:1.3rem}.way ol li{margin:.35rem 0}
+.way.first>summary{background:var(--accent);color:var(--on)}.way>div{padding:.3rem .9rem 1rem}.way p{margin:.6rem 0}.way .btn{padding:.6rem 1rem}.way ol{margin:.6rem 0;padding-left:1.3rem}.way ol li{margin:.35rem 0}.way .steps>li{margin:.9rem 0}.steps .btn{margin-top:.45rem}
 .note{background:var(--tint);border-left:3px solid var(--accent);border-radius:6px;padding:.75rem 1rem;margin:0 0 1.2rem;font-size:.92rem}.note p{margin:0}.note p+p{margin-top:.5rem}
 .keep{font-size:.88rem;color:var(--text-2);margin:0 0 1.4rem}.keep .btn{margin-left:.3rem;padding:.2rem .6rem;font-size:.8rem}
 .who{border-top:1px solid var(--border);margin-top:2rem;padding-top:1rem;font-size:.95rem;color:var(--text-2)}.who p{margin:0 0 .6rem}
@@ -390,8 +390,10 @@ function renderBlueskyOption(name: string, b?: BlueskyOption): string {
     <p><a class="btn" href="${xmlEscape(b.url)}" target="_blank" rel="noopener">Open on Bluesky</a></p></div></details>`;
 }
 
-/** Email without an account: the feed and a daily digest are filled in. */
-export const dailyEmailUrl = (feed: string) => `https://blogtrottr.com/?subscribe=${encodeURIComponent(feed)}&schedule=6`;
+/** Email by Feedrabbit, with the area filled in. Only works for someone with
+ *  an account: Feedrabbit drops the area while a new person signs up, so the
+ *  page has them create the account first. */
+export const emailUrl = (feed: string) => `https://feedrabbit.com/subscriptions/new?url=${encodeURIComponent(feed)}`;
 
 /** The regions and councils inside a state, offered on that state's page. */
 export type Parts = { regions: { name: string; path: string }[]; councils: { name: string; path: string }[] };
@@ -450,16 +452,13 @@ export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption; parts?: 
 <p class="lead">${xmlEscape(ch.description)}</p>
 ${renderParts(name, ch.parts)}
 <section class="follow" id="follow" aria-labelledby="fh"><h2 id="fh">Follow ${xmlEscape(name)}</h2>
-  <details class="way first" name="follow"><summary>By email, once a day</summary><div>
-    <p>Blogtrottr, a separate service, sends one email on days with new stories. There is no account to create.</p>
-    <ol><li>Press the button. This area and “Daily digest” are already filled in. If it asks about advertising cookies, you can reject them.</li>
-      <li>Type your email address and press <b>Feed Me</b>.</li>
-      <li>Check your inbox. If Blogtrottr asks you to confirm, press the link in its email. Then you're done.</li></ol>
-    <p><a class="btn" href="${xmlEscape(dailyEmailUrl(ch.selfUrl))}" target="_blank" rel="noopener">Set up daily email</a></p>
-    <p>Its free emails carry ads, which pay for Blogtrottr and not for us, and its advertising partner can see when they are opened. Every email has an unsubscribe link.</p>
-    <details><summary>Prefer email without ads?</summary><p>Feedrabbit sends each story as its own email, up to 20 a day on its free plan, and needs an account. It forgets your area while you sign up, so do it in this order:</p>
-      <ol><li><a href="https://feedrabbit.com/" target="_blank" rel="noopener">Create a Feedrabbit account</a>.</li><li>Come back to this page.</li>
-      <li><a href="https://feedrabbit.com/subscriptions/new?url=${enc}" target="_blank" rel="noopener">Add ${xmlEscape(name)} to Feedrabbit</a> and press Subscribe.</li></ol></details>
+  <details class="way first" name="follow"><summary>By email</summary><div>
+    <p>Feedrabbit, a separate service made in Brisbane, emails you the new stories. It's free and has no ads.</p>
+    <ol class="steps"><li><b>New to Feedrabbit?</b> Create an account first. It only asks for your email address. This page stays open, so come back to it when you've finished.<br>
+      <a class="btn alt" href="https://feedrabbit.com/signup" target="_blank" rel="noopener">Create a free account</a></li>
+      <li><b>Got an account?</b> Add this area, then press <b>Subscribe</b> on the page that opens. That's it.<br>
+      <a class="btn" href="${xmlEscape(emailUrl(ch.selfUrl))}" target="_blank" rel="noopener">Add ${xmlEscape(name)}</a></li></ol>
+    <p>For one email a day, set Schedule to Digest after you subscribe, and press Save. The free plan covers 10 areas and up to 20 emails a day.</p>
   </div></details>
   ${bluesky}
   <details class="way" name="follow"><summary>In Teams, Slack, Outlook or a feed reader</summary><div>
