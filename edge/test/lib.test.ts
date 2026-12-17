@@ -330,3 +330,13 @@ test("follow counts: only known steps for a feed address, and every step on the 
   const used = new Set([...html.matchAll(/data-(?:way|do)="([^"]+)"/g)].map((m) => m[1]));
   assert.deepEqual([...used].sort(), [...FOLLOW_STEPS].sort());
 });
+
+test("feed items carry the relay time, newest first and never equal", () => {
+  const xml = renderRss({ title: "T", description: "D", link: "https://x", selfUrl: "https://x/rss/all.xml" }, [
+    post({ url: "https://c.example/b", published_at: "2026-11-01T00:00:00Z", posted_at: "2026-11-05T03:00:00Z" }),
+    post({ url: "https://c.example/a", published_at: "2026-11-04T00:00:00Z", posted_at: "2026-11-05T02:00:00Z" }),
+  ], new Date("2026-11-06T00:00:00Z"));
+  const dates = [...xml.matchAll(/<pubDate>(.*?)<\/pubDate>/g)].map((m) => Date.parse(m[1]));
+  assert.deepEqual(dates, [Date.parse("2026-11-05T03:00:00Z"), Date.parse("2026-11-05T02:00:00Z")]);
+  assert.ok(dates[0] > dates[1]);
+});
