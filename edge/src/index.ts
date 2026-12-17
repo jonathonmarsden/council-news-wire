@@ -15,7 +15,7 @@ import {
   type Feed, type Post, STATES, STATE_NAMES, clampLimit, cleanPost, decodeCursor,
   didDocument, encodeCursor, feedIdFromUri, feedUri, renderOpml, renderRss, wantsFeedPage, renderFeedPage, renderManifest, PAGE_CSS,
   classifyClient, hashId, viewerDid, cacheKey, buildAreas, type BlueskyOption,
-  feedPath, pagePath, type Parts, NOT_COVERED, THEME_JS, pageHeader, renderNotFound,
+  feedPath, pagePath, type Parts, NOT_COVERED, THEME_JS, pageHeader, renderNotFound, parseFollow,
 } from "./lib";
 import { legacyRedirect } from "./lib";
 import { ICON_180_PNG, ICON_192_PNG, ICON_512_PNG } from "./icons";
@@ -91,6 +91,15 @@ export default {
       }
       if (path === "/ingest") return await ingest(req, env);
       if (path === "/edge/health") return await health(env);
+      if (path === "/edge/follow") {
+        // Only our own pages send these; the answer is the same either way.
+        if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: { allow: "POST" } });
+        if (req.headers.get("origin") === url.origin && Number(req.headers.get("content-length") || 0) <= 200) {
+          const f = parseFollow((await req.text()).slice(0, 200));
+          if (f) ctx.waitUntil(recordUsage(req, new URL(f.feed, url), env, "follow", f.step));
+        }
+        return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+      }
       // A person's address for an area: the page for the feed it stands for.
       // The edge also gets near misses such as /nsw-news from its routes.
       if (url.hostname !== env.FEED_HOST && path !== "/rss" && !path.startsWith("/rss/")) {
@@ -311,17 +320,18 @@ async function cached(url: URL, ctx: ExecutionContext, page: boolean, make: () =
 // One Analytics Engine data point per feed or RSS request, written after the
 // response so it never slows or breaks one. Recorded before the cache, so cached
 // answers are counted too. Fields (query with the Analytics Engine SQL API):
-//   index1  kind: feed (Bluesky), rss (reader), page (browser view of a feed)
+//   index1  kind: feed (Bluesky), rss (reader), page (browser view of a feed),
+//           follow (a way to follow opened or used on an area page)
 //   blob1   which feed: a feed id, or an /rss/... path; "unknown" for anything else
 //   blob2   client class (classifyClient): bsky-appview, reader:feedly, bot, ...
 //   blob3   viewer id: for Bluesky, a keyed hash of the signed-in account, stable
 //           over time; for RSS, a keyed hash of address + user agent + UTC day,
 //           so it counts distinct visitors per day but cannot follow anyone
 //           across days. Empty when there is nothing to hash.
-//   blob4   "1" for the first page of a feed (an open), "0" for a scroll
+//   blob4   "1" for the first page of a feed (an open), "0" for a scroll; for follow, the step (FOLLOW_STEPS)
 //   double1 subscriber count the reader reports, e.g. Feedly's "12 subscribers"
 
-async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss" | "page"): Promise<void> {
+async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss" | "page" | "follow", step = ""): Promise<void> {
   if (!env.USAGE) return;
   try {
     const ua = req.headers.get("user-agent");
@@ -343,7 +353,7 @@ async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss
       const ip = req.headers.get("cf-connecting-ip") || "";
       if (ip && key) viewer = await hashId(key, `rss|${day}|${ip}|${ua || ""}`);
     }
-    env.USAGE.writeDataPoint({ indexes: [kind], blobs: [target, client, viewer, first], doubles: [subscribers] });
+    env.USAGE.writeDataPoint({ indexes: [kind], blobs: [target, client, viewer, step || first], doubles: [subscribers] });
   } catch (e: any) {
     console.error("usage", e?.stack || e);
   }

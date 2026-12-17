@@ -42,6 +42,7 @@ everything else to the same path on `councilnewswire.au` (see
 | `/xrpc/app.bsky.feed.getFeedSkeleton` | A feed's posts (called by Bluesky) |
 | `/ingest` | Where the bot sends new stories (bearer token) |
 | `/edge/health` | Row count and newest story, for monitoring |
+| `/edge/follow` | Takes the anonymous follow counts area pages send |
 
 ## Usage counts
 
@@ -64,6 +65,12 @@ pseudonymous ID. Those points expire by Feb 2027.)
 Query it with the [SQL API](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/)
 using a token with Account Analytics Read; `recordUsage` in `src/index.ts`
 lists the fields.
+
+Area pages also send one count when someone opens a way to follow (email,
+Bluesky, Teams or Slack, feed reader) or uses a button in it, so we can see
+which ways people choose and where they stop. It holds the feed, the step
+(`FOLLOW_STEPS` in `src/lib.ts`) and the same daily hash, at most once per step
+each time the page is opened. It can't tell whether someone finished on another service.
 
 ## Data
 

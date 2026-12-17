@@ -98,7 +98,7 @@ export function feedPath(path: string): string | null {
 
 // Part of the cache key for pages. Raise it when a page's markup changes, so a
 // deploy shows at once instead of when the last copies expire.
-const PAGE_VERSION = "5";
+const PAGE_VERSION = "6";
 
 /** The edge cache key for a request: the path plus only the parameters that
  *  change the answer. Anything else in the query string is dropped, so adding
@@ -369,8 +369,11 @@ addEventListener("beforeinstallprompt",function(e){e.preventDefault();ev=e;ib.hi
 ib.onclick=function(){if(ev){ev.prompt();ev=null;ib.hidden=true}};
 try{var A=JSON.parse(localStorage.getItem("cnw-areas")||"[]"),me={p:location.pathname,n:d.body.getAttribute("data-name")};
 A=[me].concat(A.filter(function(x){return x&&x.p!==me.p&&x.n!==me.n})).slice(0,4);localStorage.setItem("cnw-areas",JSON.stringify(A))}catch(e){}
-var s=d.getElementById("send");if(navigator.share)s.onclick=function(e){e.preventDefault();navigator.share({title:d.title,url:s.getAttribute("data-url")}).catch(function(){})};
-d.getElementById("c").onclick=function(){var b=this,i=d.getElementById("u");(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(function(){b.textContent="Copied"},function(){i.select();d.execCommand("copy");b.textContent="Copied"})};
+if(navigator.share)d.querySelectorAll(".send").forEach(function(s){s.addEventListener("click",function(e){e.preventDefault();navigator.share({title:d.title,url:d.querySelector("link[rel=canonical]").href}).catch(function(){})})});
+var told={};function tell(w){if(told[w])return;told[w]=1;try{navigator.sendBeacon("/edge/follow",d.body.getAttribute("data-feed")+" "+w)}catch(e){}}
+d.querySelectorAll("[data-way]").forEach(function(w){w.addEventListener("toggle",function(){if(w.open)tell(w.getAttribute("data-way"))})});
+d.querySelectorAll("[data-do]").forEach(function(x){x.addEventListener("click",function(){tell(x.getAttribute("data-do"))})});
+d.querySelectorAll(".copy").forEach(function(c){c.onclick=function(){var b=this,i=b.parentNode.querySelector("input");(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(function(){b.textContent="Copied"},function(){i.select();d.execCommand("copy");b.textContent="Copied"})}});
 })()`;
 
 /** How an area can be followed on Bluesky. Regions have a custom feed, states
@@ -384,10 +387,10 @@ export type BlueskyOption =
 function renderBlueskyOption(name: string, b?: BlueskyOption): string {
   if (!b || b.kind === "regions") return "";
   const then = b.kind === "feed" ? "tap the pin to keep it beside your Following feed" : "tap Follow";
-  return `<details class="way" name="follow"><summary>On Bluesky</summary><div>
+  return `<details class="way" name="follow" data-way="bluesky"><summary>On Bluesky</summary><div>
     <p><b>Already on Bluesky?</b> Open ${xmlEscape(name)}, then ${then}.</p>
     ${b.kind === "account" ? `<p><b>New to it?</b> Join through the <a href="${xmlEscape(b.pack)}" target="_blank" rel="noopener">${xmlEscape(name)} starter pack</a>. It follows this account and the LG News Roundup podcast for you, and pins some region feeds.</p>` : `<p><b>New to it?</b> <a href="https://bsky.app/" target="_blank" rel="noopener">Create a free account</a> first, then come back to this page and press the button. Bluesky won't remember the feed while you sign up.</p>`}
-    <p><a class="btn" href="${xmlEscape(b.url)}" target="_blank" rel="noopener">Open on Bluesky</a></p></div></details>`;
+    <p><a class="btn" data-do="bluesky-open" href="${xmlEscape(b.url)}" target="_blank" rel="noopener">Open on Bluesky</a></p></div></details>`;
 }
 
 /** Email by Feedrabbit, with the area filled in. Only works for someone with
@@ -405,6 +408,22 @@ function renderParts(name: string, parts?: Parts): string {
   return `<details class="way parts"><summary>Choose your region or council</summary><div>
     <p><b>Regions in ${xmlEscape(name)}</b></p><ul class="chips">${chips}</ul>
     <p><b>Councils</b></p><ul class="cl">${list}</ul></div></details>`;
+}
+
+/** The feed's address with a button that copies it. */
+const copyRow = (feed: string, what: FollowStep): string =>
+  `<div class="row"><input value="${xmlEscape(feed)}" readonly aria-label="Feed address" onclick="this.select()"><button class="btn copy" data-do="${what}" type="button">Copy address</button></div>`;
+
+/** The ways to follow and the steps in them that are counted: which are opened
+ *  and where people stop. Anything else sent to /edge/follow is ignored. */
+export const FOLLOW_STEPS = ["email", "email-account", "email-add", "bluesky", "bluesky-open", "teams", "teams-copy", "teams-send",
+  "reader", "reader-copy", "send"] as const;
+export type FollowStep = (typeof FOLLOW_STEPS)[number];
+
+/** Read a count sent by an area page: "<feed address> <step>". */
+export function parseFollow(body: string): { feed: string; step: FollowStep } | null {
+  const m = /^(\/rss\/[^\s]{1,120}\.xml) ([a-z-]{1,20})$/.exec(body);
+  return m && (FOLLOW_STEPS as readonly string[]).includes(m[2]) ? { feed: m[1], step: m[2] as FollowStep } : null;
 }
 
 export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption; parts?: Parts }, posts: Post[], site: string, now: Date = new Date()): string {
@@ -452,28 +471,39 @@ export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption; parts?: 
 <p class="lead">${xmlEscape(ch.description)}</p>
 ${renderParts(name, ch.parts)}
 <section class="follow" id="follow" aria-labelledby="fh"><h2 id="fh">Follow ${xmlEscape(name)}</h2>
-  <details class="way first" name="follow"><summary>By email</summary><div>
+  <details class="way first" name="follow" data-way="email"><summary>By email</summary><div>
     <p>Feedrabbit, a separate service made in Brisbane, emails you the new stories. It's free and has no ads.</p>
     <ol class="steps"><li><b>New to Feedrabbit?</b> Create an account first. It only asks for your email address. <b>Then open the email Feedrabbit sends you and click the link in it</b>: nothing arrives until you do. Then come back to this page for step 2. If you lose it, go to councilnewswire.au and search for ${xmlEscape(name)}.<br>
-      <a class="btn" href="https://feedrabbit.com/signup" target="_blank" rel="noopener">Create a free account</a></li>
+      <a class="btn" data-do="email-account" href="https://feedrabbit.com/signup" target="_blank" rel="noopener">Create a free account</a></li>
       <li><b>Got an account?</b> Add this area, then press <b>Subscribe</b> on the page that opens. That's it.<br>
-      <a class="btn alt" href="${xmlEscape(emailUrl(ch.selfUrl))}" target="_blank" rel="noopener">Add ${xmlEscape(name)}</a></li></ol>
+      <a class="btn alt" data-do="email-add" href="${xmlEscape(emailUrl(ch.selfUrl))}" target="_blank" rel="noopener">Add ${xmlEscape(name)}</a></li></ol>
     <p>For one email a day, set Schedule to Digest after you subscribe, and press Save. The free plan covers 10 areas and up to 20 emails a day.</p>
   </div></details>
   ${bluesky}
-  <details class="way" name="follow"><summary>In Teams, Slack, Outlook or a feed reader</summary><div>
+  <details class="way" name="follow" data-way="teams"><summary>In Teams or Slack</summary><div>
+    <p>One person sets this up, and everyone in the channel sees the new stories. It's easiest on a computer: <a class="send" data-do="teams-send" href="${xmlEscape(mail)}">send this page to yourself</a> if you're on your phone.</p>
+    <p><b>First, copy this address.</b></p>
+    ${copyRow(ch.selfUrl, "teams-copy")}
+    <p><b>Microsoft Teams</b></p>
+    <ol><li>Go to the channel, open its <b>•••</b> menu and choose <b>Workflows</b>.</li>
+      <li>Search for <b>RSS</b> and pick the workflow that posts to a channel.</li>
+      <li>Paste the address, choose your team and channel, and save.</li></ol>
+    <p>No Workflows, or nothing for RSS? Your IT team may have turned it off. Send them this page.</p>
+    <p><b>Slack</b></p>
+    <ol><li>In the channel, type <code>/feed subscribe</code> and a space, then paste the address and send.</li>
+      <li>If Slack doesn't know <code>/feed</code>, ask whoever runs your Slack to add its RSS app.</li></ol>
+  </div></details>
+  <details class="way" name="follow" data-way="reader"><summary>In Outlook or a feed reader (RSS)</summary><div>
     <p>Copy this address, then paste it where you read.</p>
-    <div class="row"><input id="u" value="${xmlEscape(ch.selfUrl)}" readonly aria-label="Feed address" onclick="this.select()"><button class="btn" id="c" type="button">Copy address</button></div>
+    ${copyRow(ch.selfUrl, "reader-copy")}
     <ul class="ways">
-    <li><b>A Teams channel:</b> in the channel, open Workflows, choose “Post to a channel when an RSS feed is updated” and paste the address.</li>
-    <li><b>Slack:</b> type <code>/feed subscribe</code> followed by the address in the channel.</li>
-    <li><b>Work email (Microsoft 365):</b> open Microsoft's <a href="${PA_RSS_EMAIL}" target="_blank" rel="noopener">RSS feed to send e-mail</a> template, sign in with your work account and paste the address. Some organisations need IT to allow Power Automate first.</li>
     <li><b>A feed reader</b> (Feedly, NetNewsWire, Reeder, Thunderbird and others): add a new feed and paste the address. Or <a href="https://www.inoreader.com/?add_feed=${enc}" target="_blank" rel="noopener">add it to Inoreader</a>.</li>
     <li><b>Outlook (classic, Windows):</b> right-click RSS Subscriptions, choose Add a New RSS Feed, and paste the address. The new Outlook does not read feeds; use email above instead.</li>
+    <li><b>Work email (Microsoft 365):</b> open Microsoft's <a href="${PA_RSS_EMAIL}" target="_blank" rel="noopener">RSS feed to send e-mail</a> template, sign in with your work account and paste the address. Some organisations need IT to allow Power Automate first.</li>
     <li><b>Media monitoring tools:</b> most accept an RSS address as a source.</li>
   </ul></div></details>
 </section>
-<p class="keep">Not now? <a id="send" data-url="${xmlEscape(pageUrl)}" href="${xmlEscape(mail)}">Send this page to yourself</a> or a colleague, or bookmark it. <button class="btn alt" id="install" type="button" hidden>Install</button></p>
+<p class="keep">Not now? <a class="send" data-do="send" href="${xmlEscape(mail)}">Send this page to yourself</a> or a colleague, or bookmark it. <button class="btn alt" id="install" type="button" hidden>Install</button></p>
 ${quiet ?? ""}
 ${regions.length ? `<div class="part">To add neighbouring councils, or to follow on Bluesky, choose a region:<ul class="chips">${regions.map((r) => `<li><a href="${xmlEscape(r.path)}">${xmlEscape(r.name)}</a></li>`).join("")}</ul></div>` : ""}
 <h2 class="latest">Latest stories</h2>
