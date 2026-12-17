@@ -3,7 +3,7 @@ Regression tests for core pipeline defects (CORE-1 .. CORE-6, DATA-1/2).
 
 These cover the circuit-breaker failures behind the June 2026 incident, in
 which 85 councils were silently disabled and stayed that way for weeks. See
-docs/CODE_REVIEW_2026-07-07.md for the original findings.
+the July 2026 code review for the original findings.
 """
 
 from datetime import datetime, timedelta

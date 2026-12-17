@@ -14,7 +14,7 @@ import { SCHEMA } from "./schema";
 import {
   type Feed, type Post, STATES, STATE_NAMES, clampLimit, cleanPost, decodeCursor,
   didDocument, encodeCursor, feedIdFromUri, feedUri, renderOpml, renderRss, wantsFeedPage, renderFeedPage, renderManifest, PAGE_CSS,
-  classifyClient, hashId, viewerDid, cacheKey,
+  classifyClient, hashId, viewerDid, cacheKey, buildAreas, type BlueskyOption,
 } from "./lib";
 import { legacyRedirect } from "./lib";
 import { ICON_180_PNG, ICON_192_PNG, ICON_512_PNG } from "./icons";
@@ -36,6 +36,8 @@ type Env = {
 const FEEDS: Feed[] = (data as any).feeds;
 const COUNCILS: Record<string, Council> = (data as any).councils;
 const FEED_BY_ID = new Map(FEEDS.map((f) => [f.id, f]));
+const AREAS = buildAreas(FEEDS, Object.values(COUNCILS));
+const REGIONS_OF = new Map(AREAS.councils.map((c) => [c.id, c.regions]));
 const RSS_ITEMS = 50;
 const SKELETON_WINDOW_DAYS = 14;
 const PRUNE_MAX_ROWS = 5000; // per daily prune: ~20k D1 row writes with the indexes
@@ -86,6 +88,7 @@ export default {
         if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405 });
         const icon = iconResponse(path);
         if (icon) return icon;
+        if (path === "/rss/areas.json") return json(AREAS, 200, { "cache-control": `public, max-age=${RSS_MAX_AGE}` });
         if (url.searchParams.get("view") === "manifest") return manifest(url, env);
         const page = wantsFeedPage(req.headers, url.searchParams.get("view"));
         ctx.waitUntil(recordUsage(req, url, env, page ? "page" : "rss"));
@@ -166,6 +169,18 @@ function resolveChannel(path: string, SITE: string): Resolved | null {
   return ch ? { ch, where, arg } : null;
 }
 
+/** How the area at this address can be followed on Bluesky. */
+function blueskyFor(path: string, env: Env): BlueskyOption | undefined {
+  const id = /^\/rss\/(?:(state|council)\/)?([^/]+)\.xml$/.exec(path);
+  if (!id || path === "/rss/all.xml") return undefined;
+  const key = safeDecode(id[2]);
+  if (id[1] === "state") return { kind: "account", url: `https://bsky.app/profile/roundupnewsbot${key}.bsky.social` };
+  if (id[1] === "council") {
+    return { kind: "regions", regions: (REGIONS_OF.get(key) ?? []).map((r) => ({ name: FEED_BY_ID.get(r)!.name, path: `/rss/${r}.xml` })) };
+  }
+  return { kind: "feed", url: `https://bsky.app/profile/${env.PUBLISHER_DID}/feed/${key}` };
+}
+
 async function rss(url: URL, env: Env, page = false): Promise<Response> {
   const SITE = `https://${env.PUBLIC_HOST}`;
   const path = url.pathname.replace(/\/+$/, "");
@@ -182,7 +197,7 @@ async function rss(url: URL, env: Env, page = false): Promise<Response> {
   );
   const { results } = await (arg === null ? stmt : stmt.bind(arg)).all<Post>();
   if (page) {
-    return new Response(renderFeedPage({ ...ch, selfUrl: self }, results.slice(0, 20), SITE), {
+    return new Response(renderFeedPage({ ...ch, selfUrl: self, bluesky: blueskyFor(path, env) }, results.slice(0, 20), SITE), {
       headers: { ...PAGE_HEADERS, "cache-control": `public, max-age=${RSS_MAX_AGE}` },
     });
   }
@@ -217,15 +232,16 @@ function index(env: Env): Response {
   <details><summary>${st === "act" ? "Each source" : "Each council"} (${councils(st).length})</summary><ul class="cl">${councils(st).map((c) => `<li><a href="/rss/council/${encodeURIComponent(c.id)}.xml">${esc(c.name)}</a></li>`).join("")}</ul></details>
 </section>`).join("");
   const html = `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RSS feeds · Council News Wire</title>
+<title>Every feed · Council News Wire</title>
 <meta name="description" content="RSS feeds for every Australian council, region and state.">
 <link rel="icon" href="/rss/icon-192.png" type="image/png">
 <style>${PAGE_CSS}</style></head><body><main>
 <a class="top" href="${SITE}">Council News Wire</a>
-<h1>RSS feeds</h1>
+<h1>Every region, council and state</h1>
 <p class="lead">News from every Australian council, relayed from each council's own news page. Every item links to the original story.</p>
-<section class="box"><h2>New to RSS?</h2>
-<p>Open any feed below: it shows the latest stories and how to get them by email, in Teams or Slack, or in a feed reader. Or subscribe to <a href="/rss/all.xml">all of Australia</a>, or import <a href="/rss/feeds.opml">every feed</a> into your reader at once.</p></section>
+<section class="box"><h2>How it works</h2>
+<p>Open any area below to read its latest stories and follow it by email, on Bluesky, in Teams or Slack, or in a feed reader. Not sure which region is yours? <a href="${SITE}">Search for your council</a>.</p>
+<p>For feed readers: <a href="/rss/all.xml">all of Australia</a> in one feed, or <a href="/rss/feeds.opml">every feed</a> as an OPML file to import.</p></section>
 ${sections}
 <footer><a href="${SITE}">Back to the news site</a></footer>
 </main></body></html>`;

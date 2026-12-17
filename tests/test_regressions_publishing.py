@@ -2,7 +2,7 @@
 Regression tests for publishing defects (POST-1 .. POST-4).
 
 Each test corresponds to a defect found in the July 2026 review and named in
-docs/CODE_REVIEW_2026-07-07.md. They exist to prove those specific failures
+the July 2026 code review. They exist to prove those specific failures
 cannot return. All run offline against a fake client.
 """
 
