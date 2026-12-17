@@ -98,7 +98,7 @@ export function feedPath(path: string): string | null {
 
 // Part of the cache key for pages. Raise it when a page's markup changes, so a
 // deploy shows at once instead of when the last copies expire.
-const PAGE_VERSION = "3";
+const PAGE_VERSION = "4";
 
 /** The edge cache key for a request: the path plus only the parameters that
  *  change the answer. Anything else in the query string is dropped, so adding
@@ -454,7 +454,7 @@ ${renderParts(name, ch.parts)}
 <section class="follow" id="follow" aria-labelledby="fh"><h2 id="fh">Follow ${xmlEscape(name)}</h2>
   <details class="way first" name="follow"><summary>By email</summary><div>
     <p>Feedrabbit, a separate service made in Brisbane, emails you the new stories. It's free and has no ads.</p>
-    <ol class="steps"><li><b>New to Feedrabbit?</b> Create an account first. It only asks for your email address. This page stays open, so come back to it when you've finished.<br>
+    <ol class="steps"><li><b>New to Feedrabbit?</b> Create an account first. It only asks for your email address. <b>Then open the email Feedrabbit sends you and click the link in it</b>: nothing arrives until you do. This page stays open for step 2.<br>
       <a class="btn alt" href="https://feedrabbit.com/signup" target="_blank" rel="noopener">Create a free account</a></li>
       <li><b>Got an account?</b> Add this area, then press <b>Subscribe</b> on the page that opens. That's it.<br>
       <a class="btn" href="${xmlEscape(emailUrl(ch.selfUrl))}" target="_blank" rel="noopener">Add ${xmlEscape(name)}</a></li></ol>
