@@ -259,6 +259,9 @@ test("email has the account created first, then the area added, and never carrie
   // Feedrabbit delivers nothing until the link in its activation email is clicked.
   const activate = html.indexOf("click the link in it");
   assert.ok(activate > 0 && activate < add);
+  // New people need the account first, so that is the button that stands out.
+  assert.ok(html.includes('class="btn" href="https://feedrabbit.com/signup"'));
+  assert.ok(html.includes("search for Hunter."));
 });
 
 test("every way to follow that leaves the site opens beside the page, so the area is never lost", () => {

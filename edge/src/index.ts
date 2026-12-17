@@ -278,7 +278,7 @@ function index(env: Env): Response {
 </section>`).join("");
   const html = `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Every feed · Council News Wire</title>
-<meta name="description" content="RSS feeds for every Australian council, region and state.">
+<meta name="description" content="RSS feeds for Australia's councils, regions and states.">
 <link rel="icon" href="/rss/icon-192.png" type="image/png">
 <script>${THEME_JS}</script><style>${PAGE_CSS}</style></head><body>${pageHeader(SITE)}<main>
 <h1>Every region, council and state</h1>
