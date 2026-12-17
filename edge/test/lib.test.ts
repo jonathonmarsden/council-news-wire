@@ -228,9 +228,17 @@ test("legacyRedirect: the feed service, ingest, health and POSTs stay put", () =
 test("every area page offers Bluesky the way that area supports it", () => {
   const ch = { title: "Melbourne's west council news", description: "d", link: "https://x", selfUrl: "https://h/rss/vic-melb-west.xml" };
   const feed = renderFeedPage({ ...ch, bluesky: { kind: "feed", url: "https://bsky.app/profile/did:plc:p/feed/vic-melb-west" } }, [], "https://site");
-  assert.ok(feed.includes('href="https://bsky.app/profile/did:plc:p/feed/vic-melb-west"') && feed.includes("tap the pin") && feed.includes("come back to this page"));
+  assert.ok(feed.includes('href="https://bsky.app/profile/did:plc:p/feed/vic-melb-west"') && feed.includes("Tap the <b>pin</b>") && feed.includes("come back to this page"));
   const council = renderFeedPage({ ...ch, bluesky: { kind: "regions", regions: [{ name: "A & B", path: "/area/vic-m9" }] } }, [], "https://site");
-  assert.ok(council.includes('href="/area/vic-m9">A &amp; B<') && !council.includes("tap the pin"));
+  assert.ok(council.includes('href="/area/vic-m9">A &amp; B<') && !council.includes("pin</b>"));
+  // A council page has its own Bluesky option, naming its region, and a state page says to follow.
+  assert.ok(council.includes("<summary>On Bluesky") && council.includes('data-do="bluesky-region" href="/area/vic-m9"'));
+  assert.ok(feed.includes("It takes two visits") && feed.includes("Open Melbourne&apos;s west on Bluesky"));
+  assert.ok(!renderFeedPage({ ...ch, bluesky: { kind: "regions", regions: [] } }, [], "https://site").includes("<summary>On Bluesky"));
+  assert.deepEqual(parseFollow("/rss/council/yarra.xml bluesky-region"), { feed: "/rss/council/yarra.xml", step: "bluesky-region" });
+  assert.equal(classifyClient("Feedrabbit/1.0").client, "reader:feedrabbit");
+  assert.equal(classifyClient("SomeNewReader/2.3 (+https://example.org)").client, "other:somenewreader");
+  assert.equal(classifyClient("???").client, "other");
   assert.ok(!renderFeedPage(ch, [], "https://site").includes("<summary>On Bluesky"));
 });
 
@@ -327,7 +335,8 @@ test("follow counts: only known steps for a feed address, and every step on the 
   assert.deepEqual(parseFollow("/rss/council/a.xml teams-copy"), { feed: "/rss/council/a.xml", step: "teams-copy" });
   for (const bad of ["", "teams", "/rss/a.xml nope", "/rss/a.xml teams extra", "https://x/rss/a.xml teams", "/area/a teams", `/rss/${"a".repeat(200)}.xml teams`]) assert.equal(parseFollow(bad), null, bad);
   const html = renderFeedPage({ title: "t", description: "d", link: "https://x", selfUrl: "https://h/rss/a.xml", bluesky: { kind: "feed", url: "https://bsky.app/profile/p/feed/a" } }, [], "https://site");
-  const used = new Set([...html.matchAll(/data-(?:way|do)="([^"]+)"/g)].map((m) => m[1]));
+  const council = renderFeedPage({ title: "t", description: "d", link: "https://x", selfUrl: "https://h/rss/council/a.xml", bluesky: { kind: "regions", regions: [{ name: "R", path: "/area/r" }] } }, [], "https://site");
+  const used = new Set([...(html + council).matchAll(/data-(?:way|do)="([^"]+)"/g)].map((m) => m[1]));
   assert.deepEqual([...used].sort(), [...FOLLOW_STEPS].sort());
 });
 
