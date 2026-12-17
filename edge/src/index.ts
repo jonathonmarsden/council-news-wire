@@ -39,7 +39,13 @@ const COUNCILS: Record<string, Council> = (data as any).councils;
 const FEED_BY_ID = new Map(FEEDS.map((f) => [f.id, f]));
 const AREAS = buildAreas(FEEDS, Object.values(COUNCILS));
 const REGIONS_OF = new Map(AREAS.councils.map((c) => [c.id, c.regions]));
-const RSS_ITEMS = 50;
+const PAGE_ITEMS = 50;
+// A feed has to hold everything that arrives between two visits by a reader,
+// and some readers come only every few hours (Outlook only while it is open).
+// The busiest day so far brought 415 stories across all councils and 114 in
+// one state, so 50 covered barely an hour of the all-councils feed.
+const RSS_ITEMS = 200;
+const RSS_ITEMS_ALL = 500;
 const SKELETON_WINDOW_DAYS = 14;
 const PRUNE_MAX_ROWS = 5000; // per daily prune: ~20k D1 row writes with the indexes
 // Share keys of the per-state Bluesky starter packs. They never change
@@ -50,6 +56,7 @@ const STARTER_PACKS: Record<string, string> = {
 };
 const KEEP_PER_COUNCIL = 20; // stories kept per council however old (see ingest pruning)
 const RSS_MAX_AGE = 600; // seconds
+const SKELETON_MAX_AGE = 60; // seconds, for the Bluesky feed answers
 
 // Headers for the HTML pages (the RSS index and readable feed pages). They are
 // static and escaped, so this is hardening: no framing, no MIME sniffing, and no
@@ -87,7 +94,7 @@ export default {
       }
       if (path === "/xrpc/app.bsky.feed.getFeedSkeleton") {
         ctx.waitUntil(recordUsage(req, url, env, "feed"));
-        return await cached(url, ctx, false, () => skeleton(url, env));
+        return await cached(url, ctx, false, () => skeleton(url, env), SKELETON_MAX_AGE);
       }
       if (path === "/ingest") return await ingest(req, env);
       if (path === "/edge/health") return await health(env);
@@ -171,7 +178,7 @@ async function skeleton(url: URL, env: Env): Promise<Response> {
   const last = results.length === limit ? results[results.length - 1] : null;
   return json(
     { feed: results.map((r) => ({ post: r.uri })), ...(last ? { cursor: encodeCursor(last.posted_at, last.uri) } : {}) },
-    200, { "cache-control": "public, max-age=60" },
+    200, { "cache-control": `public, max-age=${SKELETON_MAX_AGE}` },
   );
 }
 
@@ -247,7 +254,7 @@ async function rss(url: URL, env: Env, page = false): Promise<Response> {
 
   const stmt = env.DB.prepare(
     `SELECT url, uri, council_id, council_name, state, title, excerpt, published_at, posted_at
-       FROM posts ${where} ORDER BY posted_at DESC LIMIT ${RSS_ITEMS}`,
+       FROM posts ${where} ORDER BY posted_at DESC LIMIT ${page ? PAGE_ITEMS : arg === null ? RSS_ITEMS_ALL : RSS_ITEMS}`,
   );
   const { results } = await (arg === null ? stmt : stmt.bind(arg)).all<Post>();
   if (page) {
@@ -304,13 +311,20 @@ ${sections}
   return new Response(html, { headers: { ...PAGE_HEADERS, "cache-control": `public, max-age=${RSS_MAX_AGE}` } });
 }
 
-async function cached(url: URL, ctx: ExecutionContext, page: boolean, make: () => Promise<Response> | Response): Promise<Response> {
+async function cached(url: URL, ctx: ExecutionContext, page: boolean, make: () => Promise<Response> | Response, maxAge = RSS_MAX_AGE): Promise<Response> {
   const cache = (caches as any).default as Cache;
   // Only the parameters that change the answer go into the key (see cacheKey):
   // the readable page and the RSS share a URL, so the page gets its own key.
   const key = new Request(cacheKey(url, page), { method: "GET" });
   const hit = await cache.match(key);
-  if (hit) return hit;
+  if (hit) {
+    // The cache hands answers back with the zone's browser cache time (four
+    // hours) in place of ours, which would keep a returning visitor on old
+    // stories and slow down readers that honour the header. Put ours back.
+    const res = new Response(hit.body, hit);
+    res.headers.set("cache-control", `public, max-age=${maxAge}`);
+    return res;
+  }
   const res = await make();
   if (res.ok) ctx.waitUntil(cache.put(key, res.clone()));
   return res;
