@@ -22,8 +22,10 @@ residents visit.
 
 This project closes that gap. It reads each council's public news page once a
 day and posts the headline, with a link back to the council's own site, to a
-free public feed for that state. There is no paywall, no advertising, no
-tracking, and no editorial curation. Every post sends readers to the council.
+free public feed for that state. There is no paywall and no advertising, and
+nobody picks the stories: the rules for what is left out are
+[published](docs/WHAT_IS_NOT_CARRIED.md). Every post sends readers to the
+council.
 
 It is the companion data service to
 [LG News Roundup](https://lgnewsroundup.com), Chris Eddy's local government
@@ -70,7 +72,7 @@ Requires Python 3.12+ and Docker (for PostgreSQL).
 
 ```bash
 git clone https://github.com/jonathonmarsden/council-news-wire.git
-cd council-news-bot
+cd council-news-wire
 cp .env.example .env          # set DATABASE_URL; Bluesky credentials only if posting
 pip install -r requirements.txt -r requirements-dev.txt
 docker compose up -d db

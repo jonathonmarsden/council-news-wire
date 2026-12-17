@@ -210,8 +210,8 @@ python scripts/maintenance/health_check.py
 ## Known Technical Debt
 
 - ~41 councils in the scraper repair backlog (see `docs/SCRAPER_REPAIR_PLAYBOOK.md`)
-- Several WA custom scraper classes are CardScraper/Alyka configs in disguise — consolidation plan in `docs/CODE_REVIEW_2026-07-07.md` (REFACTOR-1)
-- Deferred review findings (QUAL-7 URL normalization, QUAL-11 tz normalization, QUAL-14 hardcoded endpoints) — see the review doc's status ledger
+- Several WA custom scraper classes are CardScraper/Alyka configs in disguise
+- Deferred review findings (QUAL-7 URL normalization, QUAL-11 tz normalization, QUAL-14 hardcoded endpoints)
 
 ---
 

@@ -205,7 +205,13 @@ h1{font-family:var(--h);font-size:1.7rem;line-height:1.2;margin:1rem 0 .3rem}.le
 .ways{padding-left:1.1rem;margin:.9rem 0 0;font-size:.92rem;color:var(--text-2)}.ways li{margin:.55rem 0}.ways b{color:var(--text)}.ways .apps{margin-top:.5rem}
 details{margin-top:.8rem;font-size:.9rem;color:var(--text-2)}summary{cursor:pointer;color:var(--text)}details li{margin:.35rem 0}
 [hidden]{display:none!important}
-.keep{font-size:.88rem;color:var(--text-2);margin:-.5rem 0 1.1rem}.keep .btn{margin-left:.3rem;padding:.2rem .6rem;font-size:.8rem}
+.nav{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;margin:0}
+.pick{list-style:none;margin:0;padding:0}.pick>li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.8rem 0;border-top:1px solid var(--border)}
+.pick>li>div:first-child{flex:1 1 16rem}.pick b{display:block}.pick span{display:block;font-size:.88rem;color:var(--text-2)}
+.pick .btn{min-width:9.5rem;text-align:center;padding:.6rem .9rem}.pick .btn.alt{min-width:0;padding:.45rem .8rem}
+.pick input{flex:1 1 100%;min-width:0;font:inherit;font-size:.85rem;padding:.45rem .55rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)}
+@media(max-width:480px){.pick>li>.btn{flex:1 1 100%}}
+.keep{font-size:.88rem;color:var(--text-2);margin:-.75rem 0 1.5rem}.keep .btn{margin-left:.3rem;padding:.2rem .6rem;font-size:.8rem}
 details.box{margin-top:0;font-size:1rem;color:inherit}details.box>summary{list-style:none;cursor:pointer}details.box>summary::-webkit-details-marker{display:none}
 details.box>summary h2{display:inline;margin:0}details.box>summary::after{content:"Show";float:right;font-size:.8rem;color:var(--accent);font-weight:600}details.box[open]>summary::after{content:"Hide"}
 details.box[open]>summary{margin-bottom:.35rem}
@@ -305,7 +311,27 @@ ib.onclick=function(){if(ev){ev.prompt();ev=null;ib.hidden=true}};
 d.getElementById("c").onclick=function(){var b=this,i=d.getElementById("u");(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(function(){b.textContent="Copied"},function(){i.select();d.execCommand("copy");b.textContent="Copied"})};
 })()`;
 
-export function renderFeedPage(ch: Channel, posts: Post[], site: string, now: Date = new Date()): string {
+/** How an area can be followed on Bluesky. Regions have a custom feed, states
+ *  have an account, and a single council has neither: it is pointed at the
+ *  regions that include it. */
+export type BlueskyOption =
+  | { kind: "feed" | "account"; url: string }
+  | { kind: "regions"; regions: { name: string; path: string }[] };
+
+function renderBlueskyOption(b?: BlueskyOption): string {
+  if (!b) return "";
+  if (b.kind === "regions") {
+    if (!b.regions.length) return "";
+    const links = b.regions.map((r) => `<a class="btn alt" href="${xmlEscape(r.path)}?view=html">${xmlEscape(r.name)}</a>`).join(" ");
+    return `<li><div><b>On Bluesky</b><span>Bluesky feeds cover whole regions. This council is in:</span></div><div class="row">${links}</div></li>`;
+  }
+  const how = b.kind === "feed"
+    ? "Open the feed, then tap the pin to keep it beside your Following feed. Pinning needs a free Bluesky account."
+    : "Follow the account that posts this state or territory's stories. Following needs a free Bluesky account.";
+  return `<li><div><b>On Bluesky</b><span>${how}</span></div><a class="btn" href="${xmlEscape(b.url)}">Open on Bluesky</a></li>`;
+}
+
+export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption }, posts: Post[], site: string, now: Date = new Date()): string {
   const enc = encodeURIComponent(ch.selfUrl);
   const fmt = (d: Date) => d.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric", timeZone: "Australia/Sydney" });
   const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return "council site"; } };
@@ -321,6 +347,8 @@ export function renderFeedPage(ch: Channel, posts: Post[], site: string, now: Da
         <div class="cf"><a href="${xmlEscape(p.url)}">Read on ${xmlEscape(host(p.url))}</a>${bsky ? `<a href="${bsky}">View on Bluesky</a>` : ""}</div>
       </li>`;
   }).join("");
+  const name = shortName(ch.title);
+  const bluesky = renderBlueskyOption(ch.bluesky);
   const manifest = `${ch.selfUrl}?view=manifest`;
   return `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${xmlEscape(ch.title)} · Council News Wire</title>
@@ -332,34 +360,34 @@ export function renderFeedPage(ch: Channel, posts: Post[], site: string, now: Da
 <meta name="apple-mobile-web-app-title" content="${xmlEscape(shortName(ch.title))}">
 <meta name="theme-color" content="#df842b">
 <style>${PAGE_CSS}</style></head><body><main>
-<a class="top" href="${xmlEscape(site)}">Council News Wire</a>
+<p class="nav"><a class="top" href="${xmlEscape(site)}">Council News Wire</a> <a href="${xmlEscape(site)}">Find another area</a></p>
 <h1>${xmlEscape(ch.title)}</h1>
 <p class="lead">${xmlEscape(ch.description)}</p>
-<p class="keep">Check back any time: bookmark this page, or add it to your phone's home screen (on iPhone tap Share, then Add to Home Screen; on Android open the ⋮ menu). <button class="btn alt" id="install" type="button" hidden>Install</button></p>
 <details class="box" id="subbox" open>
-  <summary><h2 id="sub">Get these stories sent to you</h2></summary>
-  <p>Copy the feed address, then pick the place you already read. New stories arrive as councils publish them. No account with us, no tracking.</p>
-  <div class="row"><input id="u" value="${xmlEscape(ch.selfUrl)}" readonly aria-label="Feed address" onclick="this.select()">
-    <button class="btn" id="c" type="button">Copy address</button></div>
-  <ul class="ways">
-    <li><b>Email at work (Microsoft 365):</b> open Microsoft's <a href="${PA_RSS_EMAIL}">RSS feed to send e-mail</a> template, sign in with your work account and paste the address. Each new story lands in your Outlook inbox. Some organisations need IT to allow Power Automate first.</li>
-    <li><b>A Teams channel:</b> in the channel, open Workflows, choose “Post to a channel when an RSS feed is updated” and paste the address.</li>
-    <li><b>Email anywhere (Gmail, iCloud, Outlook.com and others):</b> <a href="https://feedrabbit.com/subscriptions/new?url=${enc}">Feedrabbit</a> emails you each new story and has a free plan. It is a separate service with its own terms.</li>
-    <li><b>A feed reader:</b> on iPhone or Mac, NetNewsWire is free; on the web, use the buttons below.
-      <div class="row apps"><a class="btn alt" href="https://feedly.com/i/subscription/feed%2F${enc}">Add to Feedly</a>
-      <a class="btn alt" href="https://www.inoreader.com/?add_feed=${enc}">Add to Inoreader</a></div></li>
+  <summary><h2 id="sub">Follow ${xmlEscape(name)}</h2></summary>
+  <p>Pick how you want it. New stories arrive after our daily check of each council. There is no account with us.</p>
+  <ul class="pick">
+    <li><div><b>By email</b><span>Feedrabbit, a separate service, emails you each new story. You sign up with them; their free plan sends up to 20 emails a day.</span></div>
+      <a class="btn" href="https://feedrabbit.com/subscriptions/new?url=${enc}">Get it by email</a></li>
+    ${bluesky}
+    <li><div><b>RSS, Teams, Slack or Outlook</b><span>Copy this feed's address and paste it where you read. Steps are below.</span></div>
+      <button class="btn" id="c" type="button">Copy address</button>
+      <input id="u" value="${xmlEscape(ch.selfUrl)}" readonly aria-label="Feed address" onclick="this.select()"></li>
   </ul>
-  <details><summary>More ways to follow</summary><ul>
+  <details><summary>Steps for Outlook, Teams, Slack and feed readers</summary><ul class="ways">
+    <li><b>Work email (Microsoft 365):</b> open Microsoft's <a href="${PA_RSS_EMAIL}">RSS feed to send e-mail</a> template, sign in with your work account and paste the address. Some organisations need IT to allow Power Automate first.</li>
+    <li><b>A Teams channel:</b> in the channel, open Workflows, choose “Post to a channel when an RSS feed is updated” and paste the address.</li>
     <li><b>Slack:</b> type <code>/feed subscribe</code> followed by the address in the channel.</li>
-    <li><b>Outlook (classic, Windows):</b> right-click RSS Subscriptions, choose Add a New RSS Feed, and paste the address. The new Outlook does not read feeds; use the email option above instead.</li>
+    <li><b>A feed reader</b> (Feedly, NetNewsWire, Reeder, Thunderbird and others): add a new feed and paste the address. Or <a href="https://www.inoreader.com/?add_feed=${enc}">add it to Inoreader</a>.</li>
+    <li><b>Outlook (classic, Windows):</b> right-click RSS Subscriptions, choose Add a New RSS Feed, and paste the address. The new Outlook does not read feeds; use one of the email options instead.</li>
     <li><b>Media monitoring tools:</b> most accept an RSS address as a source.</li>
-    <li><b>Any other feed reader</b> (Reeder, Feeder, Thunderbird and others): add a new feed and paste the address.</li>
   </ul></details>
 </details>
+<p class="keep">Check back any time: bookmark this page, or add it to your phone's home screen (on iPhone tap Share, then Add to Home Screen; on Android open the ⋮ menu). <button class="btn alt" id="install" type="button" hidden>Install</button></p>
 <h2 class="latest">Latest stories</h2>
 <p class="since" id="since" hidden></p>
 <ol class="cards">${cards || "<li>No stories in the last few months.</li>"}</ol>
-<footer><a href="/rss/">All RSS feeds</a> · <a href="${xmlEscape(site)}">Back to the news site</a></footer>
+<footer><a href="${xmlEscape(site)}">Find another area</a> · <a href="/rss/">Every feed</a></footer>
 </main>
 <script>${FEED_PAGE_JS}</script>
 </body></html>
@@ -433,4 +461,20 @@ export function legacyRedirect(url: URL, method: string, feedHost: string, publi
   const p = url.pathname;
   if (p === "/.well-known/did.json" || p.startsWith("/xrpc/") || p === "/ingest" || p.startsWith("/edge/")) return null;
   return `https://${publicHost}${p}${url.search}`;
+}
+
+/** Every region and council with the links between them, so the site can take
+ *  someone from their council's name to the regions that include it. */
+export function buildAreas(feeds: Feed[], councils: { id: string; name: string; state: string }[]) {
+  const regionsOf = new Map<string, string[]>();
+  for (const f of feeds) for (const id of f.council_ids) regionsOf.set(id, [...(regionsOf.get(id) ?? []), f.id]);
+  const size = new Map(feeds.map((f) => [f.id, f.council_ids.length]));
+  return {
+    regions: feeds.map((f) => ({ id: f.id, name: f.name, state: f.state.toLowerCase(), councils: f.council_ids.length })),
+    councils: councils.map((c) => ({
+      id: c.id, name: c.name, state: c.state.toLowerCase(),
+      // Smallest first: the closest match to "my area" leads.
+      regions: (regionsOf.get(c.id) ?? []).sort((a, b) => size.get(a)! - size.get(b)!),
+    })),
+  };
 }

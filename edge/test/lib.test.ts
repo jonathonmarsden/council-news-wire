@@ -1,10 +1,11 @@
 // Run with: npm test (node --test, no Workers runtime needed)
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import data from "../src/data.json" with { type: "json" };
 import {
   cleanPost, decodeCursor, didDocument, encodeCursor, feedIdFromUri, itemDate, renderOpml, renderRss, xmlEscape,
   type Post, wantsFeedPage, renderFeedPage, renderManifest, bskyWebUrl, shortName,
-  classifyClient, viewerDid, hashId, cacheKey, legacyRedirect,
+  classifyClient, viewerDid, hashId, cacheKey, legacyRedirect, buildAreas,
 } from "../src/lib.ts";
 
 const DID = "did:plc:publisher";
@@ -221,4 +222,29 @@ test("legacyRedirect: the feed service, ingest, health and POSTs stay put", () =
   }
   assert.equal(legacyRedirect(new URL(`https://${F}/rss`), "POST", F, P), null);
   assert.equal(legacyRedirect(new URL(`https://${P}/rss`), "GET", F, P), null); // already on the new host
+});
+
+test("every area page offers Bluesky the way that area supports it", () => {
+  const ch = { title: "Melbourne's west council news", description: "d", link: "https://x", selfUrl: "https://h/rss/vic-melb-west.xml" };
+  const feed = renderFeedPage({ ...ch, bluesky: { kind: "feed", url: "https://bsky.app/profile/did:plc:p/feed/vic-melb-west" } }, [], "https://site");
+  assert.ok(feed.includes('href="https://bsky.app/profile/did:plc:p/feed/vic-melb-west"') && feed.includes("tap the pin"));
+  const council = renderFeedPage({ ...ch, bluesky: { kind: "regions", regions: [{ name: "A & B", path: "/rss/vic-m9.xml" }] } }, [], "https://site");
+  assert.ok(council.includes('href="/rss/vic-m9.xml?view=html">A &amp; B<') && !council.includes("tap the pin"));
+  assert.ok(!renderFeedPage(ch, [], "https://site").includes("On Bluesky"));
+});
+
+test("areas lead from a council to its regions, smallest region first", () => {
+  const f = (id: string, council_ids: string[]) => ({ id, name: id, state: "VIC", kind: "region", description: "", council_ids });
+  const a = buildAreas([f("big", ["x", "y", "z"]), f("small", ["x"])], [{ id: "x", name: "X", state: "vic" }, { id: "q", name: "Q", state: "nt" }]);
+  assert.deepEqual(a.councils[0].regions, ["small", "big"]);
+  assert.deepEqual(a.councils[1].regions, []);
+  assert.deepEqual(a.regions[0], { id: "big", name: "big", state: "vic", councils: 3 });
+});
+
+test("in the real data every region is reachable from at least one council", () => {
+  const a = buildAreas(data.feeds, Object.values(data.councils) as any);
+  const reached = new Set(a.councils.flatMap((c) => c.regions));
+  assert.deepEqual(a.regions.filter((r) => !reached.has(r.id)), []);
+  assert.equal(a.regions.length, data.feeds.length);
+  console.log("councils in no region:", a.councils.filter((c) => !c.regions.length).map((c) => c.id).join(", ") || "none");
 });
