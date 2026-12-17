@@ -73,6 +73,33 @@ export function clampLimit(raw: string | null, dflt = 30, max = 100): number {
   return Math.min(Math.floor(n), max);
 }
 
+// ---- Addresses for people ---------------------------------------------------
+// Every feed keeps its /rss/....xml address for feed readers. People get a
+// short one for the same area: /vic, /area/vic-m9, /council/brisbane.
+
+/** The page address for a feed path, or the path itself if it has none. */
+export function pagePath(feedPath: string): string {
+  let m: RegExpExecArray | null;
+  if ((m = /^\/rss\/state\/([a-z]+)\.xml$/.exec(feedPath))) return `/${m[1]}`;
+  if ((m = /^\/rss\/council\/([^/]+)\.xml$/.exec(feedPath))) return `/council/${m[1]}`;
+  if ((m = /^\/rss\/([a-z0-9-]+)\.xml$/.exec(feedPath))) return `/area/${m[1]}`;
+  return feedPath;
+}
+
+/** The feed path a page address stands for, or null if it isn't one. */
+export function feedPath(path: string): string | null {
+  const p = path.replace(/\/+$/, "");
+  let m: RegExpExecArray | null;
+  if ((STATES as readonly string[]).includes(p.slice(1))) return `/rss/state/${p.slice(1)}.xml`;
+  if ((m = /^\/council\/([^/]+)$/.exec(p))) return `/rss/council/${m[1]}.xml`;
+  if ((m = /^\/area\/([a-z0-9-]+)$/.exec(p))) return `/rss/${m[1]}.xml`;
+  return null;
+}
+
+// Part of the cache key for pages. Raise it when a page's markup changes, so a
+// deploy shows at once instead of when the last copies expire.
+const PAGE_VERSION = "2";
+
 /** The edge cache key for a request: the path plus only the parameters that
  *  change the answer. Anything else in the query string is dropped, so adding
  *  made-up parameters cannot skip the cache and force a database read. */
@@ -86,7 +113,7 @@ export function cacheKey(url: URL, page: boolean): string {
     if (cursor) keep.set("cursor", cursor);
     keep.set("limit", String(clampLimit(url.searchParams.get("limit"))));
   }
-  if (page) keep.set("__page", "1");
+  if (page) keep.set("__page", PAGE_VERSION);
   const q = keep.toString();
   return `${url.origin}${path}${q ? `?${q}` : ""}`;
 }
@@ -214,6 +241,8 @@ details{font-size:.92rem;color:var(--text-2)}summary{cursor:pointer;color:var(--
 .way.first>summary{background:var(--accent);color:var(--on)}.way>div{padding:.3rem .9rem 1rem}.way p{margin:.6rem 0}.way .btn{padding:.6rem 1rem}.way ol{margin:.6rem 0;padding-left:1.3rem}.way ol li{margin:.35rem 0}
 .note{background:var(--tint);border-left:3px solid var(--accent);border-radius:6px;padding:.75rem 1rem;margin:0 0 1.2rem;font-size:.92rem}.note p{margin:0}.note p+p{margin-top:.5rem}
 .keep{font-size:.88rem;color:var(--text-2);margin:0 0 1.4rem}.keep .btn{margin-left:.3rem;padding:.2rem .6rem;font-size:.8rem}
+.who{border-top:1px solid var(--border);margin-top:2rem;padding-top:1rem;font-size:.95rem;color:var(--text-2)}.who p{margin:0 0 .6rem}
+.parts{margin-bottom:1rem}
 .part{font-size:.92rem;color:var(--text-2);margin:0 0 1.2rem}.part .chips{margin-top:.4rem}
 .latest{font-family:var(--h);font-size:1.15rem;margin:0 0 .6rem}.since{font-size:.85rem;color:var(--text-3);margin:-.3rem 0 .7rem}
 .cards{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.85rem}
@@ -264,13 +293,13 @@ export function shortName(title: string): string {
 /** Web app manifest, so a feed page can be added to a phone's home screen
  *  and open straight to that feed. */
 export function renderManifest(ch: Channel): string {
-  const path = new URL(ch.selfUrl).pathname;
+  const path = pagePath(new URL(ch.selfUrl).pathname);
   return JSON.stringify({
     id: path,
     name: ch.title,
     short_name: shortName(ch.title),
     description: ch.description,
-    start_url: `${path}?view=html`,
+    start_url: path,
     scope: path,
     display: "standalone",
     background_color: "#f7f4ef",
@@ -298,7 +327,7 @@ export function renderNotFound(site: string): string {
   return `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Page not found · Council News Wire</title><meta name="robots" content="noindex"><script>${THEME_JS}</script><style>${PAGE_CSS}</style></head><body>${pageHeader(site)}<main>
 <h1>We don't have that page</h1><p class="lead">The address may be mistyped, or the area may have been renamed.</p>
-<p><a class="btn" href="${xmlEscape(site)}/">Search for your council or region</a></p><p><a href="/rss/?view=html">See every region, council and state</a></p>
+<p><a class="btn" href="${xmlEscape(site)}/">Search for your council or region</a></p><p><a href="/rss/">See every region, council and state</a></p>
 </main></body></html>`;
 }
 
@@ -326,7 +355,7 @@ export function quietNote(name: string, newsUrl: string, posts: Post[], now: Dat
 // only in this browser), sharing, and an Install button where the browser offers one. Every storage call is guarded:
 // private windows and blocked storage just skip the extras.
 const FEED_PAGE_JS = `(function(){
-var d=document,k="lgn-seen:"+location.pathname,last=null,top="";
+var d=document,k="lgn-seen:"+d.body.getAttribute("data-feed"),last=null,top="";
 try{last=localStorage.getItem(k)}catch(e){}
 var cards=d.querySelectorAll(".card"),n=0;
 cards.forEach(function(c){var a=c.getAttribute("data-at");if(a>top)top=a;
@@ -339,8 +368,8 @@ var ev,ib=d.getElementById("install");
 addEventListener("beforeinstallprompt",function(e){e.preventDefault();ev=e;ib.hidden=false});
 ib.onclick=function(){if(ev){ev.prompt();ev=null;ib.hidden=true}};
 try{var A=JSON.parse(localStorage.getItem("cnw-areas")||"[]"),me={p:location.pathname,n:d.body.getAttribute("data-name")};
-A=[me].concat(A.filter(function(x){return x&&x.p!==me.p})).slice(0,4);localStorage.setItem("cnw-areas",JSON.stringify(A))}catch(e){}
-var s=d.getElementById("send");if(navigator.share)s.onclick=function(e){e.preventDefault();navigator.share({title:d.title,url:d.getElementById("u").value+"?view=html"}).catch(function(){})};
+A=[me].concat(A.filter(function(x){return x&&x.p!==me.p&&x.n!==me.n})).slice(0,4);localStorage.setItem("cnw-areas",JSON.stringify(A))}catch(e){}
+var s=d.getElementById("send");if(navigator.share)s.onclick=function(e){e.preventDefault();navigator.share({title:d.title,url:s.getAttribute("data-url")}).catch(function(){})};
 d.getElementById("c").onclick=function(){var b=this,i=d.getElementById("u");(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(function(){b.textContent="Copied"},function(){i.select();d.execCommand("copy");b.textContent="Copied"})};
 })()`;
 
@@ -348,7 +377,8 @@ d.getElementById("c").onclick=function(){var b=this,i=d.getElementById("u");(nav
  *  have an account, and a single council has neither: it is pointed at the
  *  regions that include it. */
 export type BlueskyOption =
-  | { kind: "feed" | "account"; url: string }
+  | { kind: "feed"; url: string }
+  | { kind: "account"; url: string; pack: string } // pack: the state's starter pack
   | { kind: "regions"; regions: { name: string; path: string }[] };
 
 function renderBlueskyOption(name: string, b?: BlueskyOption): string {
@@ -356,14 +386,26 @@ function renderBlueskyOption(name: string, b?: BlueskyOption): string {
   const then = b.kind === "feed" ? "tap the pin to keep it beside your Following feed" : "tap Follow";
   return `<details class="way" name="follow"><summary>On Bluesky</summary><div>
     <p><b>Already on Bluesky?</b> Open ${xmlEscape(name)}, then ${then}.</p>
-    <p><b>New to it?</b> <a href="https://bsky.app/" target="_blank" rel="noopener">Create a free account</a> first, then come back to this page and press the button. Bluesky won't remember the feed while you sign up.</p>
+    ${b.kind === "account" ? `<p><b>New to it?</b> Join through the <a href="${xmlEscape(b.pack)}" target="_blank" rel="noopener">${xmlEscape(name)} starter pack</a>. It follows this account and the LG News Roundup podcast for you, and pins some region feeds.</p>` : `<p><b>New to it?</b> <a href="https://bsky.app/" target="_blank" rel="noopener">Create a free account</a> first, then come back to this page and press the button. Bluesky won't remember the feed while you sign up.</p>`}
     <p><a class="btn" href="${xmlEscape(b.url)}" target="_blank" rel="noopener">Open on Bluesky</a></p></div></details>`;
 }
 
 /** Email without an account: the feed and a daily digest are filled in. */
 export const dailyEmailUrl = (feed: string) => `https://blogtrottr.com/?subscribe=${encodeURIComponent(feed)}&schedule=6`;
 
-export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption }, posts: Post[], site: string, now: Date = new Date()): string {
+/** The regions and councils inside a state, offered on that state's page. */
+export type Parts = { regions: { name: string; path: string }[]; councils: { name: string; path: string }[] };
+
+function renderParts(name: string, parts?: Parts): string {
+  if (!parts) return "";
+  const chips = parts.regions.map((r) => `<li><a href="${xmlEscape(r.path)}">${xmlEscape(r.name)}</a></li>`).join("");
+  const list = parts.councils.map((c) => `<li><a href="${xmlEscape(c.path)}">${xmlEscape(c.name)}</a></li>`).join("");
+  return `<details class="way parts"><summary>Choose your region or council</summary><div>
+    <p><b>Regions in ${xmlEscape(name)}</b></p><ul class="chips">${chips}</ul>
+    <p><b>Councils</b></p><ul class="cl">${list}</ul></div></details>`;
+}
+
+export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption; parts?: Parts }, posts: Post[], site: string, now: Date = new Date()): string {
   const enc = encodeURIComponent(ch.selfUrl);
   const fmt = (d: Date) => d.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric", timeZone: "Australia/Sydney" });
   const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return "council site"; } };
@@ -384,12 +426,18 @@ export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption }, posts:
   const regions = ch.bluesky?.kind === "regions" ? ch.bluesky.regions : [];
   const isCouncil = ch.bluesky?.kind === "regions";
   const quiet = isCouncil ? quietNote(name, ch.link, posts, now) : null;
-  const pageUrl = `${ch.selfUrl}?view=html`;
+  const self = new URL(ch.selfUrl);
+  const pageUrl = self.origin + pagePath(self.pathname);
   const mail = `mailto:?subject=${encodeURIComponent(ch.title)}&body=${encodeURIComponent(`Latest stories, and how to follow them: ${pageUrl}`)}`;
   const manifest = `${ch.selfUrl}?view=manifest`;
   return `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${xmlEscape(ch.title)} · Council News Wire</title>
 <meta name="description" content="${xmlEscape(ch.description)}">
+<link rel="canonical" href="${xmlEscape(pageUrl)}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Council News Wire">
+<meta property="og:title" content="${xmlEscape(ch.title)}"><meta property="og:description" content="${xmlEscape(ch.description)}">
+<meta property="og:url" content="${xmlEscape(pageUrl)}"><meta property="og:image" content="${xmlEscape(site)}/brand/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" type="application/rss+xml" title="${xmlEscape(ch.title)}" href="${xmlEscape(ch.selfUrl)}">
 <link rel="manifest" href="${xmlEscape(manifest)}">
 <link rel="icon" href="/rss/icon-192.png" type="image/png">
@@ -397,9 +445,10 @@ export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption }, posts:
 <meta name="apple-mobile-web-app-title" content="${xmlEscape(shortName(ch.title))}">
 <meta name="theme-color" content="#505B33">
 <script>${THEME_JS}</script>
-<style>${PAGE_CSS}</style></head><body data-name="${xmlEscape(name)}">${pageHeader(site)}<main>
+<style>${PAGE_CSS}</style></head><body data-name="${xmlEscape(name)}" data-feed="${xmlEscape(self.pathname)}">${pageHeader(site)}<main>
 <h1>${xmlEscape(ch.title)}</h1>
 <p class="lead">${xmlEscape(ch.description)}</p>
+${renderParts(name, ch.parts)}
 <section class="follow" id="follow" aria-labelledby="fh"><h2 id="fh">Follow ${xmlEscape(name)}</h2>
   <details class="way first" name="follow"><summary>By email, once a day</summary><div>
     <p>Blogtrottr, a separate service, sends one email on days with new stories. There is no account to create.</p>
@@ -425,14 +474,17 @@ export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption }, posts:
     <li><b>Media monitoring tools:</b> most accept an RSS address as a source.</li>
   </ul></div></details>
 </section>
-<p class="keep">Not now? <a id="send" href="${xmlEscape(mail)}">Send this page to yourself</a> or a colleague, or bookmark it. <button class="btn alt" id="install" type="button" hidden>Install</button></p>
+<p class="keep">Not now? <a id="send" data-url="${xmlEscape(pageUrl)}" href="${xmlEscape(mail)}">Send this page to yourself</a> or a colleague, or bookmark it. <button class="btn alt" id="install" type="button" hidden>Install</button></p>
 ${quiet ?? ""}
-${regions.length ? `<div class="part">To add neighbouring councils, or to follow on Bluesky, choose a region:<ul class="chips">${regions.map((r) => `<li><a href="${xmlEscape(r.path)}?view=html">${xmlEscape(r.name)}</a></li>`).join("")}</ul></div>` : ""}
+${regions.length ? `<div class="part">To add neighbouring councils, or to follow on Bluesky, choose a region:<ul class="chips">${regions.map((r) => `<li><a href="${xmlEscape(r.path)}">${xmlEscape(r.name)}</a></li>`).join("")}</ul></div>` : ""}
 <h2 class="latest">Latest stories</h2>
 <p class="since" id="since" hidden></p>
 <ol class="cards">${cards || "<li>No stories yet.</li>"}</ol>
+<aside class="who"><p>Hello, I'm Jonathon. I was a councillor for eight years and could rarely see what other councils were doing, so I built this. The stories are each council's own, and I don't choose them: <a href="https://github.com/jonathonmarsden/council-news-wire/blob/master/docs/WHAT_IS_NOT_CARRIED.md" target="_blank" rel="noopener">the rules are published</a>.</p>
+<p>I run it as a public service, to help people take part in the life of their city or shire.</p>
+<p>Something wrong or missing? <a href="mailto:hello@councilnewswire.au">hello@councilnewswire.au</a> comes to me.</p></aside>
 <footer><p>${posts.length ? "These are the latest stories. " : ""}<a href="#follow">Follow ${xmlEscape(name)}</a> to get new ones.</p>
-<a href="${xmlEscape(site)}/">Find another area</a> · <a href="/rss/?view=html">Every region, council and state</a></footer>
+<a href="${xmlEscape(site)}/">Find another area</a> · <a href="/rss/">Every region, council and state</a></footer>
 </main>
 <script>${FEED_PAGE_JS}</script>
 </body></html>

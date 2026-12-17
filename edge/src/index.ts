@@ -15,7 +15,7 @@ import {
   type Feed, type Post, STATES, STATE_NAMES, clampLimit, cleanPost, decodeCursor,
   didDocument, encodeCursor, feedIdFromUri, feedUri, renderOpml, renderRss, wantsFeedPage, renderFeedPage, renderManifest, PAGE_CSS,
   classifyClient, hashId, viewerDid, cacheKey, buildAreas, type BlueskyOption,
-  NOT_COVERED, THEME_JS, pageHeader, renderNotFound,
+  feedPath, pagePath, type Parts, NOT_COVERED, THEME_JS, pageHeader, renderNotFound,
 } from "./lib";
 import { legacyRedirect } from "./lib";
 import { ICON_180_PNG, ICON_192_PNG, ICON_512_PNG } from "./icons";
@@ -42,6 +42,12 @@ const REGIONS_OF = new Map(AREAS.councils.map((c) => [c.id, c.regions]));
 const RSS_ITEMS = 50;
 const SKELETON_WINDOW_DAYS = 14;
 const PRUNE_MAX_ROWS = 5000; // per daily prune: ~20k D1 row writes with the indexes
+// Share keys of the per-state Bluesky starter packs. They never change
+// (scripts/feeds/publish_starter_packs.py derives them).
+const STARTER_PACKS: Record<string, string> = {
+  nsw: "3mzm37lic2224", vic: "3mzm37lic2324", qld: "3mzm37lic2424", wa: "3mzm37lic2524",
+  sa: "3mzm37lic2624", tas: "3mzm37lic2724", nt: "3mzm37lic2a24", act: "3mzm37lic2b24",
+};
 const KEEP_PER_COUNCIL = 20; // stories kept per council however old (see ingest pruning)
 const RSS_MAX_AGE = 600; // seconds
 
@@ -81,10 +87,20 @@ export default {
       }
       if (path === "/xrpc/app.bsky.feed.getFeedSkeleton") {
         ctx.waitUntil(recordUsage(req, url, env, "feed"));
-        return await cached(req, ctx, false, () => skeleton(url, env));
+        return await cached(url, ctx, false, () => skeleton(url, env));
       }
       if (path === "/ingest") return await ingest(req, env);
       if (path === "/edge/health") return await health(env);
+      // A person's address for an area: the page for the feed it stands for.
+      // The edge also gets near misses such as /nsw-news from its routes.
+      if (url.hostname !== env.FEED_HOST && path !== "/rss" && !path.startsWith("/rss/")) {
+        if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405 });
+        const feed = feedPath(path);
+        if (!feed) return new Response(renderNotFound(`https://${env.PUBLIC_HOST}`), { status: 404, headers: PAGE_HEADERS });
+        const at = new URL(feed, url);
+        ctx.waitUntil(recordUsage(req, at, env, "page"));
+        return await cached(at, ctx, true, () => rss(at, env, true));
+      }
       if (path === "/rss" || path.startsWith("/rss/")) {
         if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405 });
         const icon = iconResponse(path);
@@ -92,8 +108,14 @@ export default {
         if (path === "/rss/areas.json") return json(AREAS, 200, { "cache-control": `public, max-age=${RSS_MAX_AGE}` });
         if (url.searchParams.get("view") === "manifest") return manifest(url, env);
         const page = wantsFeedPage(req.headers, url.searchParams.get("view"));
+        // People go to the area's own page. Not cached: the same address must
+        // keep giving RSS to feed readers.
+        if (page && pagePath(path) !== path) {
+          return new Response(null, { status: 302, headers: {
+            location: `https://${env.PUBLIC_HOST}${pagePath(path)}`, "cache-control": "no-store", vary: "Sec-Fetch-Dest, Sec-Fetch-Mode" } });
+        }
         ctx.waitUntil(recordUsage(req, url, env, page ? "page" : "rss"));
-        const res = await cached(req, ctx, page, () => rss(url, env, page));
+        const res = await cached(url, ctx, page, () => rss(url, env, page));
         // Browsers get a readable page, readers get RSS, from the same address.
         const out = new Response(res.body, res);
         out.headers.set("vary", "Sec-Fetch-Dest, Sec-Fetch-Mode");
@@ -148,6 +170,13 @@ async function skeleton(url: URL, env: Env): Promise<Response> {
 
 type Resolved = { ch: { title: string; description: string; link: string }; where: string; arg: string | null };
 
+/** "every council", or how many of them where some aren't carried. */
+function coverage(st: string): string {
+  const missing = NOT_COVERED.filter((c) => c.state === st).length;
+  const have = Object.values(COUNCILS).filter((c) => c.state === st).length;
+  return missing ? `${have} of the ${have + missing} councils` : "every council";
+}
+
 /** Which feed an /rss/... address names, and how to select its posts. */
 function resolveChannel(path: string, SITE: string): Resolved | null {
   let m: RegExpExecArray | null;
@@ -156,7 +185,7 @@ function resolveChannel(path: string, SITE: string): Resolved | null {
     ch = { title: "Australian council news", description: "News from every Australian council the bot follows, relayed from each council's own news page.", link: SITE };
   } else if ((m = /^\/rss\/state\/([a-z]+)\.xml$/.exec(path)) && (STATES as readonly string[]).includes(m[1])) {
     where = "WHERE state = ?1"; arg = m[1];
-    ch = { title: `${STATE_NAMES[m[1]]} council news`, description: `News from every council in ${STATE_NAMES[m[1]]}, relayed from each council's own news page.`, link: `${SITE}/${m[1]}` };
+    ch = { title: `${STATE_NAMES[m[1]]} council news`, description: `News from ${coverage(m[1])} in ${STATE_NAMES[m[1]]}, relayed from each council's own news page.`, link: `${SITE}/${m[1]}` };
   } else if ((m = /^\/rss\/council\/([^/]{1,120})\.xml$/.exec(path)) && Object.hasOwn(COUNCILS, safeDecode(m[1]))) {
     // Ids are slugs, but one contains "&", so links percent-encode the id.
     const c = COUNCILS[safeDecode(m[1])];
@@ -165,7 +194,7 @@ function resolveChannel(path: string, SITE: string): Resolved | null {
   } else if ((m = /^\/rss\/([a-z0-9-]{1,15})\.xml$/.exec(path)) && FEED_BY_ID.has(m[1])) {
     const f = FEED_BY_ID.get(m[1])!;
     where = "WHERE council_id IN (SELECT value FROM json_each(?1))"; arg = JSON.stringify(f.council_ids);
-    ch = { title: `${f.name} council news`, description: f.description, link: SITE };
+    ch = { title: `${f.name} council news`, description: f.description, link: `${SITE}/area/${f.id}` };
   }
   return ch ? { ch, where, arg } : null;
 }
@@ -175,11 +204,23 @@ function blueskyFor(path: string, env: Env): BlueskyOption | undefined {
   const id = /^\/rss\/(?:(state|council)\/)?([^/]+)\.xml$/.exec(path);
   if (!id || path === "/rss/all.xml") return undefined;
   const key = safeDecode(id[2]);
-  if (id[1] === "state") return { kind: "account", url: `https://bsky.app/profile/roundupnewsbot${key}.bsky.social` };
+  if (id[1] === "state") return { kind: "account", url: `https://bsky.app/profile/roundupnewsbot${key}.bsky.social`,
+    pack: `https://bsky.app/starter-pack/${env.PUBLISHER_DID}/${STARTER_PACKS[key]}` };
   if (id[1] === "council") {
-    return { kind: "regions", regions: (REGIONS_OF.get(key) ?? []).map((r) => ({ name: FEED_BY_ID.get(r)!.name, path: `/rss/${r}.xml` })) };
+    return { kind: "regions", regions: (REGIONS_OF.get(key) ?? []).map((r) => ({ name: FEED_BY_ID.get(r)!.name, path: `/area/${r}` })) };
   }
   return { kind: "feed", url: `https://bsky.app/profile/${env.PUBLISHER_DID}/feed/${key}` };
+}
+
+/** What a state's page offers inside it. */
+function partsOf(path: string): Parts | undefined {
+  const st = /^\/rss\/state\/([a-z]+)\.xml$/.exec(path)?.[1];
+  if (!st) return undefined;
+  return {
+    regions: FEEDS.filter((f) => f.state.toLowerCase() === st).map((f) => ({ name: f.name, path: `/area/${f.id}` })),
+    councils: Object.values(COUNCILS).filter((c) => c.state === st).sort((a, b) => a.name.localeCompare(b.name))
+      .map((c) => ({ name: c.name, path: `/council/${encodeURIComponent(c.id)}` })),
+  };
 }
 
 async function rss(url: URL, env: Env, page = false): Promise<Response> {
@@ -201,7 +242,7 @@ async function rss(url: URL, env: Env, page = false): Promise<Response> {
   );
   const { results } = await (arg === null ? stmt : stmt.bind(arg)).all<Post>();
   if (page) {
-    return new Response(renderFeedPage({ ...ch, selfUrl: self, bluesky: blueskyFor(path, env) }, results.slice(0, 20), SITE), {
+    return new Response(renderFeedPage({ ...ch, selfUrl: self, bluesky: blueskyFor(path, env), parts: partsOf(path) }, results.slice(0, 20), SITE), {
       headers: { ...PAGE_HEADERS, "cache-control": `public, max-age=${RSS_MAX_AGE}` },
     });
   }
@@ -232,8 +273,8 @@ function index(env: Env): Response {
   const councils = (st: string) => Object.values(COUNCILS).filter((c) => c.state === st).sort((a, b) => a.name.localeCompare(b.name));
   const sections = STATES.map((st) => `
 <section class="st"><h2>${esc(STATE_NAMES[st])}</h2>
-  <ul class="chips">${chip(`/rss/state/${st}.xml?view=html`, `All of ${STATE_NAMES[st]}`, "all")}${byState(st).map((f) => chip(`/rss/${f.id}.xml?view=html`, f.name)).join("")}</ul>
-  <details><summary>${st === "act" ? "Each source" : "Each council"} (${councils(st).length})</summary><ul class="cl">${councils(st).map((c) => `<li><a href="/rss/council/${encodeURIComponent(c.id)}.xml?view=html">${esc(c.name)}</a></li>`).join("")}</ul></details>
+  <ul class="chips">${chip(`/${st}`, `All of ${STATE_NAMES[st]}`, "all")}${byState(st).map((f) => chip(`/area/${f.id}`, f.name)).join("")}</ul>
+  <details><summary>${st === "act" ? "Each source" : "Each council"} (${councils(st).length})</summary><ul class="cl">${councils(st).map((c) => `<li><a href="/council/${encodeURIComponent(c.id)}">${esc(c.name)}</a></li>`).join("")}</ul></details>
 </section>`).join("");
   const html = `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Every feed · Council News Wire</title>
@@ -254,11 +295,11 @@ ${sections}
   return new Response(html, { headers: { ...PAGE_HEADERS, "cache-control": `public, max-age=${RSS_MAX_AGE}` } });
 }
 
-async function cached(req: Request, ctx: ExecutionContext, page: boolean, make: () => Promise<Response> | Response): Promise<Response> {
+async function cached(url: URL, ctx: ExecutionContext, page: boolean, make: () => Promise<Response> | Response): Promise<Response> {
   const cache = (caches as any).default as Cache;
   // Only the parameters that change the answer go into the key (see cacheKey):
   // the readable page and the RSS share a URL, so the page gets its own key.
-  const key = new Request(cacheKey(new URL(req.url), page), { method: "GET" });
+  const key = new Request(cacheKey(url, page), { method: "GET" });
   const hit = await cache.match(key);
   if (hit) return hit;
   const res = await make();
