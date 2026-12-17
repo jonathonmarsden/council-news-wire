@@ -98,7 +98,7 @@ export function feedPath(path: string): string | null {
 
 // Part of the cache key for pages. Raise it when a page's markup changes, so a
 // deploy shows at once instead of when the last copies expire.
-const PAGE_VERSION = "6";
+const PAGE_VERSION = "7";
 
 /** The edge cache key for a request: the path plus only the parameters that
  *  change the answer. Anything else in the query string is dropped, so adding
@@ -390,12 +390,28 @@ export type BlueskyOption =
   | { kind: "regions"; regions: { name: string; path: string }[] };
 
 function renderBlueskyOption(name: string, b?: BlueskyOption): string {
-  if (!b || b.kind === "regions") return "";
-  const then = b.kind === "feed" ? "tap the pin to keep it beside your Following feed" : "tap Follow";
-  return `<details class="way" name="follow" data-way="bluesky"><summary>On Bluesky</summary><div>
-    <p><b>Already on Bluesky?</b> Open ${xmlEscape(name)}, then ${then}.</p>
-    ${b.kind === "account" ? `<p><b>New to it?</b> Join through the <a href="${xmlEscape(b.pack)}" target="_blank" rel="noopener">${xmlEscape(name)} starter pack</a>. It follows this account and the LG News Roundup podcast for you, and pins some region feeds.</p>` : `<p><b>New to it?</b> <a href="https://bsky.app/" target="_blank" rel="noopener">Create a free account</a> first, then come back to this page and press the button. Bluesky won't remember the feed while you sign up.</p>`}
-    <p><a class="btn" data-do="bluesky-open" href="${xmlEscape(b.url)}" target="_blank" rel="noopener">Open on Bluesky</a></p></div></details>`;
+  if (!b) return "";
+  const n = xmlEscape(name);
+  const open = (body: string) => `<details class="way" name="follow" data-way="bluesky"><summary>On Bluesky</summary><div>${body}</div></details>`;
+  if (b.kind === "regions") {
+    // A single council has no feed of its own on Bluesky, only its regions do.
+    if (!b.regions.length) return "";
+    return open(`
+    <p>Bluesky has no feed for one council on its own. Stories from ${n} are in ${b.regions.length === 1 ? "this region's feed" : "these regions' feeds"}, with its neighbours:</p>
+    <ul class="chips">${b.regions.map((r) => `<li><a data-do="bluesky-region" href="${xmlEscape(r.path)}">${xmlEscape(r.name)}</a></li>`).join("")}</ul>
+    <p>Choose one, then open "On Bluesky" on its page.</p>`);
+  }
+  const button = `<a class="btn" data-do="bluesky-open" href="${xmlEscape(b.url)}" target="_blank" rel="noopener">Open ${n} on Bluesky</a>`;
+  if (b.kind === "account") {
+    return open(`
+    <p>Stories from every council in ${n} appear in your Bluesky app, among the posts from accounts you follow.</p>
+    <ol class="steps"><li>${button}</li><li>Tap <b>Follow</b>.</li></ol>
+    <p><b>New to Bluesky?</b> Join through the <a href="${xmlEscape(b.pack)}" target="_blank" rel="noopener">${n} starter pack</a>. It follows this account and the LG News Roundup podcast for you, and pins some region feeds.</p>`);
+  }
+  return open(`
+    <p>Stories from ${n} appear as their own feed in your Bluesky app.</p>
+    <ol class="steps"><li>${button}</li><li>Tap the <b>pin</b> at the top. ${n} then sits beside your Following feed.</li></ol>
+    <p><b>New to Bluesky?</b> It takes two visits. <a href="https://bsky.app/" target="_blank" rel="noopener">Create a free account</a> first, then come back to this page and press the button: Bluesky won't remember the feed while you sign up.</p>`);
 }
 
 /** Email by Feedrabbit, with the area filled in. Only works for someone with
@@ -421,7 +437,7 @@ const copyRow = (feed: string, what: FollowStep): string =>
 
 /** The ways to follow and the steps in them that are counted: which are opened
  *  and where people stop. Anything else sent to /edge/follow is ignored. */
-export const FOLLOW_STEPS = ["email", "email-account", "email-add", "bluesky", "bluesky-open", "teams", "teams-copy", "teams-send",
+export const FOLLOW_STEPS = ["email", "email-account", "email-add", "bluesky", "bluesky-open", "bluesky-region", "teams", "teams-copy", "teams-send",
   "reader", "reader-copy", "send"] as const;
 export type FollowStep = (typeof FOLLOW_STEPS)[number];
 
@@ -510,7 +526,7 @@ ${renderParts(name, ch.parts)}
 </section>
 <p class="keep">Not now? <a class="send" data-do="send" href="${xmlEscape(mail)}">Send this page to yourself</a> or a colleague, or bookmark it. <button class="btn alt" id="install" type="button" hidden>Install</button></p>
 ${quiet ?? ""}
-${regions.length ? `<div class="part">To add neighbouring councils, or to follow on Bluesky, choose a region:<ul class="chips">${regions.map((r) => `<li><a href="${xmlEscape(r.path)}">${xmlEscape(r.name)}</a></li>`).join("")}</ul></div>` : ""}
+${regions.length ? `<div class="part">To add neighbouring councils, choose a region:<ul class="chips">${regions.map((r) => `<li><a href="${xmlEscape(r.path)}">${xmlEscape(r.name)}</a></li>`).join("")}</ul></div>` : ""}
 <h2 class="latest">Latest stories</h2>
 <p class="since" id="since" hidden></p>
 <ol class="cards">${cards || "<li>No stories yet.</li>"}</ol>
@@ -534,7 +550,7 @@ const READERS: [RegExp, string][] = [
   [/feedly/i, "feedly"], [/inoreader/i, "inoreader"], [/netnewswire/i, "netnewswire"],
   [/feedbin/i, "feedbin"], [/newsblur/i, "newsblur"], [/old ?reader/i, "theoldreader"],
   [/miniflux/i, "miniflux"], [/freshrss/i, "freshrss"], [/tiny tiny rss|tt-rss/i, "ttrss"],
-  [/reeder/i, "reeder"], [/feeder/i, "feeder"], [/feedspot/i, "feedspot"], [/blogtrottr/i, "blogtrottr"],
+  [/reeder/i, "reeder"], [/feeder/i, "feeder"], [/feedspot/i, "feedspot"], [/blogtrottr/i, "blogtrottr"], [/feedrabbit/i, "feedrabbit"],
   [/zapier/i, "zapier"], [/ifttt/i, "ifttt"], [/slack/i, "slack"], [/microsoft|teams|outlook|power ?automate/i, "microsoft"],
   [/thunderbird/i, "thunderbird"], [/feedburner|feedfetcher|feed-fetcher|rss reader|podcast/i, "reader-other"],
 ];
@@ -555,7 +571,11 @@ export function classifyClient(ua: string | null): Client {
   for (const [re, name] of READERS) if (re.test(u)) return { client: `reader:${name}`, subscribers };
   if (BOT.test(u)) return { client: "bot", subscribers };
   if (/^mozilla\//i.test(u)) return { client: "browser", subscribers };
-  return { client: "other", subscribers };
+  // A program we do not know yet: keep only the name it gives itself (the
+  // first word of its user agent), so the report can show which service it is
+  // and it can be added to READERS. No version, no address, nothing else.
+  const named = /^([a-z][a-z0-9_-]{1,23})(?=[\/ (;]|$)/i.exec(u);
+  return { client: named ? `other:${named[1].toLowerCase()}` : "other", subscribers };
 }
 
 /** The Bluesky account asking for a feed, from the service token Bluesky sends
