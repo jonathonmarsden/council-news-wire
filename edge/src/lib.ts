@@ -145,9 +145,14 @@ export function itemDate(p: Post, now: Date = new Date()): Date {
 
 export type Channel = { title: string; description: string; link: string; selfUrl: string };
 
+/** Feed items are dated with the time we relayed them, not the council's own
+ *  date. Readers that decide what is new by date (Microsoft's RSS connector,
+ *  used by Teams and Power Automate, is one) skip any item dated earlier than
+ *  the last one they saw, and most stories reach us hours or days after the
+ *  date the council gave them. Relay times never repeat and only go forward. */
 export function renderRss(ch: Channel, posts: Post[], now: Date = new Date()): string {
   const items = posts.map((p) => {
-    const d = itemDate(p, now);
+    const d = new Date(p.posted_at);
     return [
       "    <item>",
       `      <title>${xmlEscape(p.title)}</title>`,
