@@ -291,8 +291,7 @@ export function renderManifest(ch: Channel): string {
 }
 
 // In-page script: relative times, "New since your last visit" (remembered only
-// in this browser), the sign-up box folded away for returning visitors, and an
-// Install button where the browser offers one. Every storage call is guarded:
+// in this browser) and an Install button where the browser offers one. Every storage call is guarded:
 // private windows and blocked storage just skip the extras.
 const FEED_PAGE_JS = `(function(){
 var d=document,k="lgn-seen:"+location.pathname,last=null,top="";
@@ -302,8 +301,7 @@ cards.forEach(function(c){var a=c.getAttribute("data-at");if(a>top)top=a;
   if(last&&a>last){c.classList.add("is-new");n++}
   var t=c.querySelector("time"),s=(Date.now()-Date.parse(t.getAttribute("datetime")))/1000;
   if(s>=0&&s<604800){t.title=t.textContent;t.textContent=s<3600?Math.max(1,Math.round(s/60))+" min ago":s<86400?Math.round(s/3600)+" h ago":Math.round(s/86400)+" d ago"}});
-if(last){var b=d.getElementById("subbox");if(b)b.open=false;
-  var w=d.getElementById("since");if(w){w.textContent=n?n+(n==1?" new story":" new stories")+" since your last visit":"Nothing new since your last visit";w.hidden=false}}
+if(last){var w=d.getElementById("since");if(w){w.textContent=n?n+(n==1?" new story":" new stories")+" since your last visit":"Nothing new since your last visit";w.hidden=false}}
 try{if(top)localStorage.setItem(k,top)}catch(e){}
 var ev,ib=d.getElementById("install");
 addEventListener("beforeinstallprompt",function(e){e.preventDefault();ev=e;ib.hidden=false});

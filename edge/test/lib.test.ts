@@ -248,3 +248,8 @@ test("in the real data every region is reachable from at least one council", () 
   assert.equal(a.regions.length, data.feeds.length);
   console.log("councils in no region:", a.councils.filter((c) => !c.regions.length).map((c) => c.id).join(", ") || "none");
 });
+
+test("the follow options stay open for someone who comes back to the page", () => {
+  const html = renderFeedPage({ title: "t", description: "d", link: "https://x", selfUrl: "https://h/rss/a.xml" }, [], "https://site");
+  assert.ok(html.includes('id="subbox" open') && !html.includes("open=false"));
+});
