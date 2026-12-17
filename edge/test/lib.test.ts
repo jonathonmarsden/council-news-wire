@@ -6,7 +6,7 @@ import {
   cleanPost, decodeCursor, didDocument, encodeCursor, feedIdFromUri, itemDate, renderOpml, renderRss, xmlEscape,
   type Post, wantsFeedPage, renderFeedPage, renderManifest, bskyWebUrl, shortName,
   classifyClient, viewerDid, hashId, cacheKey, legacyRedirect, buildAreas,
-  pagePath, feedPath, quietNote, dailyEmailUrl, renderNotFound, NOT_COVERED,
+  pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED,
 } from "../src/lib.ts";
 
 const DID = "did:plc:publisher";
@@ -250,12 +250,12 @@ test("in the real data every region is reachable from at least one council", () 
   console.log("councils in no region:", a.councils.filter((c) => !c.regions.length).map((c) => c.id).join(", ") || "none");
 });
 
-test("the email route carries the area and a daily digest, and needs no account", () => {
-  assert.equal(dailyEmailUrl("https://h/rss/a.xml"), "https://blogtrottr.com/?subscribe=https%3A%2F%2Fh%2Frss%2Fa.xml&schedule=6");
-  const html = renderFeedPage({ title: "t", description: "d", link: "https://x", selfUrl: "https://h/rss/a.xml" }, [], "https://site");
-  assert.ok(html.includes("subscribe=https%3A%2F%2Fh%2Frss%2Fa.xml&amp;schedule=6"));
-  // Disclosed next to the button, not discovered in the first email.
-  assert.ok(html.includes("Its free emails carry ads"));
+test("email has the account created first, then the area added, and never carries ads", () => {
+  assert.equal(emailUrl("https://h/rss/a.xml"), "https://feedrabbit.com/subscriptions/new?url=https%3A%2F%2Fh%2Frss%2Fa.xml");
+  const html = renderFeedPage({ title: "Hunter council news", description: "d", link: "https://x", selfUrl: "https://h/rss/a.xml" }, [], "https://site");
+  const account = html.indexOf("https://feedrabbit.com/signup"), add = html.indexOf(emailUrl("https://h/rss/a.xml"));
+  assert.ok(account > 0 && add > account && html.includes(">Add Hunter<"));
+  assert.ok(!/blogtrottr/i.test(html));
 });
 
 test("every way to follow that leaves the site opens beside the page, so the area is never lost", () => {
