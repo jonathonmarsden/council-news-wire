@@ -6,7 +6,7 @@ import {
   cleanPost, decodeCursor, didDocument, encodeCursor, feedIdFromUri, itemDate, renderOpml, renderRss, xmlEscape,
   type Post, wantsFeedPage, renderFeedPage, renderManifest, bskyWebUrl, shortName,
   classifyClient, viewerDid, hashId, cacheKey, legacyRedirect, buildAreas,
-  pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED,
+  pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED, parseFollow, FOLLOW_STEPS,
 } from "../src/lib.ts";
 
 const DID = "did:plc:publisher";
@@ -260,7 +260,7 @@ test("email has the account created first, then the area added, and never carrie
   const activate = html.indexOf("click the link in it");
   assert.ok(activate > 0 && activate < add);
   // New people need the account first, so that is the button that stands out.
-  assert.ok(html.includes('class="btn" href="https://feedrabbit.com/signup"'));
+  assert.ok(html.includes('class="btn" data-do="email-account" href="https://feedrabbit.com/signup"'));
   assert.ok(html.includes("search for Hunter."));
 });
 
@@ -312,4 +312,21 @@ test("a state page leads to its regions and councils, and new people to its star
     bluesky: { kind: "account", url: "https://bsky.app/profile/a", pack: "https://bsky.app/starter-pack/p/k" },
     parts: { regions: [{ name: "M9", path: "/area/vic-m9" }], councils: [{ name: "A & B", path: "/council/ab" }] } }, [], "https://h");
   assert.ok(html.includes('href="/area/vic-m9">M9<') && html.includes('href="/council/ab">A &amp; B<') && html.includes("https://bsky.app/starter-pack/p/k"));
+});
+
+test("Teams and Slack have their own option, with the address to copy before the steps", () => {
+  const html = renderFeedPage({ title: "Hunter council news", description: "d", link: "https://x", selfUrl: "https://h/rss/a.xml" }, [], "https://site");
+  const at = html.indexOf("<summary>In Teams or Slack</summary>"), next = html.indexOf("<summary>In Outlook or a feed reader (RSS)</summary>");
+  assert.ok(at > 0 && next > at);
+  const teams = html.slice(at, next);
+  assert.ok(teams.indexOf('value="https://h/rss/a.xml"') < teams.indexOf("Workflows") && teams.includes("/feed subscribe"));
+  assert.equal(new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1])).size, [...html.matchAll(/ id="/g)].length); // no id twice
+});
+
+test("follow counts: only known steps for a feed address, and every step on the page is known", () => {
+  assert.deepEqual(parseFollow("/rss/council/a.xml teams-copy"), { feed: "/rss/council/a.xml", step: "teams-copy" });
+  for (const bad of ["", "teams", "/rss/a.xml nope", "/rss/a.xml teams extra", "https://x/rss/a.xml teams", "/area/a teams", `/rss/${"a".repeat(200)}.xml teams`]) assert.equal(parseFollow(bad), null, bad);
+  const html = renderFeedPage({ title: "t", description: "d", link: "https://x", selfUrl: "https://h/rss/a.xml", bluesky: { kind: "feed", url: "https://bsky.app/profile/p/feed/a" } }, [], "https://site");
+  const used = new Set([...html.matchAll(/data-(?:way|do)="([^"]+)"/g)].map((m) => m[1]));
+  assert.deepEqual([...used].sort(), [...FOLLOW_STEPS].sort());
 });
