@@ -6,6 +6,7 @@ import {
   cleanPost, decodeCursor, didDocument, encodeCursor, feedIdFromUri, itemDate, renderOpml, renderRss, xmlEscape,
   type Post, wantsFeedPage, renderFeedPage, renderManifest, bskyWebUrl, shortName,
   classifyClient, viewerDid, hashId, cacheKey, legacyRedirect, buildAreas,
+  quietNote, dailyEmailUrl, renderNotFound, NOT_COVERED,
 } from "../src/lib.ts";
 
 const DID = "did:plc:publisher";
@@ -103,10 +104,10 @@ test("feed page escapes content and links readers to the feed", () => {
   assert.ok(!html.includes("<b>hi</b>"));
 });
 
-test("feed page shows each story as a card with its council, links and state colour", () => {
+test("feed page shows each story as a card with its council and links", () => {
   const html = renderFeedPage({ title: "Greater Sydney council news", description: "d", link: "https://x", selfUrl: "https://h/rss/nsw-sydney.xml" },
     [post({ state: "nsw", url: "https://www.council.example/news/a", uri: "at://did:plc:bot/app.bsky.feed.post/3abc" })], "https://site");
-  assert.ok(html.includes('class="card" style="--sc:#2a6b98"'));
+  assert.ok(html.includes('class="card"'));
   assert.ok(html.includes('data-at="2026-11-05T02:00:00Z"'));
   assert.ok(html.includes("Read on council.example"));
   assert.ok(html.includes("https://bsky.app/profile/did:plc:bot/post/3abc"));
@@ -197,7 +198,7 @@ test("hostile story content cannot inject markup or scripts into feed pages or R
   const html = renderFeedPage({ title: "t", description: "d", link: "https://x", selfUrl: "https://h/rss/a.xml" }, [evil], "https://site");
   const body = html.slice(0, html.lastIndexOf("<script>"));
   // Live tags or script links would be dangerous; the same words as escaped text are not.
-  assert.ok(!/<script>alert|<img|<b onmouseover|href="\s*javascript:/i.test(body), "feed page body contains live markup");
+  assert.ok(!/<script>alert|<img src=x|<b onmouseover|href="\s*javascript:/i.test(body), "feed page body contains live markup");
   assert.ok(body.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
   const xml = renderRss({ title: "t", description: "d", link: "https://x", selfUrl: "https://h/rss/a.xml" }, [evil]);
   assert.ok(!/<script>|<img|<b onmouseover/i.test(xml), "RSS contains live markup");
@@ -227,10 +228,10 @@ test("legacyRedirect: the feed service, ingest, health and POSTs stay put", () =
 test("every area page offers Bluesky the way that area supports it", () => {
   const ch = { title: "Melbourne's west council news", description: "d", link: "https://x", selfUrl: "https://h/rss/vic-melb-west.xml" };
   const feed = renderFeedPage({ ...ch, bluesky: { kind: "feed", url: "https://bsky.app/profile/did:plc:p/feed/vic-melb-west" } }, [], "https://site");
-  assert.ok(feed.includes('href="https://bsky.app/profile/did:plc:p/feed/vic-melb-west"') && feed.includes("tap the pin"));
+  assert.ok(feed.includes('href="https://bsky.app/profile/did:plc:p/feed/vic-melb-west"') && feed.includes("tap the pin") && feed.includes("come back to this page"));
   const council = renderFeedPage({ ...ch, bluesky: { kind: "regions", regions: [{ name: "A & B", path: "/rss/vic-m9.xml" }] } }, [], "https://site");
   assert.ok(council.includes('href="/rss/vic-m9.xml?view=html">A &amp; B<') && !council.includes("tap the pin"));
-  assert.ok(!renderFeedPage(ch, [], "https://site").includes("On Bluesky"));
+  assert.ok(!renderFeedPage(ch, [], "https://site").includes("<summary>On Bluesky"));
 });
 
 test("areas lead from a council to its regions, smallest region first", () => {
@@ -249,7 +250,35 @@ test("in the real data every region is reachable from at least one council", () 
   console.log("councils in no region:", a.councils.filter((c) => !c.regions.length).map((c) => c.id).join(", ") || "none");
 });
 
-test("the follow options stay open for someone who comes back to the page", () => {
+test("the email route carries the area and a daily digest, and needs no account", () => {
+  assert.equal(dailyEmailUrl("https://h/rss/a.xml"), "https://blogtrottr.com/?subscribe=https%3A%2F%2Fh%2Frss%2Fa.xml&schedule=6");
   const html = renderFeedPage({ title: "t", description: "d", link: "https://x", selfUrl: "https://h/rss/a.xml" }, [], "https://site");
-  assert.ok(html.includes('id="subbox" open') && !html.includes("open=false"));
+  assert.ok(html.includes("subscribe=https%3A%2F%2Fh%2Frss%2Fa.xml&amp;schedule=6"));
+  // Disclosed next to the button, not discovered in the first email.
+  assert.ok(html.includes("Its free emails carry ads"));
+});
+
+test("every way to follow that leaves the site opens beside the page, so the area is never lost", () => {
+  const html = renderFeedPage({ title: "t", description: "d", link: "https://x", selfUrl: "https://h/rss/a.xml", bluesky: { kind: "feed", url: "https://bsky.app/profile/p/feed/a" } }, [], "https://site");
+  const follow = html.slice(html.indexOf('id="follow"'), html.indexOf("</section>"));
+  const out = follow.match(/<a [^>]*href="https:[^>]*>/g) ?? [];
+  assert.ok(out.length >= 6);
+  for (const a of out) assert.ok(a.includes('target="_blank"'), a);
+});
+
+test("a quiet council's page says so, with the date and the council's own site", () => {
+  const now = new Date("2026-12-18T00:00:00Z");
+  assert.equal(quietNote("C", "https://c.example/feed/", [post({ published_at: null, posted_at: "2026-12-01T00:00:00Z" })], now), null);
+  const note = quietNote("C & D", "https://c.example/feed/", [post({ published_at: null, posted_at: "2026-11-01T00:00:00Z" })], now)!;
+  assert.ok(note.includes("C &amp; D is from 1 November 2026") && note.includes('href="https://c.example/"'));
+  assert.ok(quietNote("C", "https://c.example/", [], now)!.includes("no stories from C yet"));
+  // Regions mix councils, so only a single council's page explains itself.
+  assert.ok(!renderFeedPage({ title: "t", description: "d", link: "https://x", selfUrl: "https://h/rss/a.xml" }, [], "https://site", now).includes('class="note"'));
+});
+
+test("councils without a page are explained, and are not in the data", () => {
+  const names = new Set(Object.values(data.councils).map((c: any) => c.name));
+  for (const c of NOT_COVERED) assert.ok(!names.has(c.name) && c.why && c.site.startsWith("https://"));
+  assert.equal(buildAreas([], []).missing.length, NOT_COVERED.length);
+  assert.ok(renderNotFound("https://site").includes('href="https://site/"'));
 });

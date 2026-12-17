@@ -191,46 +191,45 @@ export function cleanPost(x: any): Post | null {
 // ---- Readable feed page (for people who open a feed in a browser) ----------
 
 /** Shared look for the edge's HTML pages, matching councilnewswire.au. */
-export const PAGE_CSS = `:root{--bg:#f7f4ef;--surface:#fff;--border:#e5ded3;--text:#141414;--text-2:#4a4a4a;--text-3:#7a766f;--accent:#c0711f;--h:Georgia,'Times New Roman',serif}
-@media(prefers-color-scheme:dark){:root{--bg:#0e0d0b;--surface:#1a1814;--border:#302c25;--text:#eeece8;--text-2:#a8a59f;--text-3:#8a867f;--accent:#e8902f}}
+export const PAGE_CSS = `:root{--bg:#f7f4ef;--surface:#fff;--border:#e5ded3;--text:#141414;--text-2:#4a4a4a;--text-3:#6f6a62;--accent:#505B33;--on:#fff;--tint:#eef0e6;--wire:#F3541A;--h:Georgia,'Times New Roman',serif}
+html[data-dark]{--bg:#0e0d0b;--surface:#1a1814;--border:#302c25;--text:#eeece8;--text-2:#a8a59f;--text-3:#8a867f;--accent:#CB9742;--on:#141414;--tint:#2a2614;--wire:#ff7a45}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 ui-sans-serif,-apple-system,'Segoe UI',system-ui,sans-serif}
-a{color:var(--accent)}main{max-width:46rem;margin:0 auto;padding:1.5rem 1rem 3rem}
-.top{font-family:var(--h);font-weight:700;color:var(--accent);text-decoration:none}
+a{color:var(--accent)}main{max-width:46rem;margin:0 auto;padding:.5rem 1rem 3rem}
+a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid var(--wire);outline-offset:2px}
+.bar{background:var(--surface);border-bottom:2px solid var(--accent)}.bar div{max-width:46rem;margin:0 auto;padding:0 1rem;min-height:58px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.2rem .8rem}
+.top{display:flex;align-items:center;gap:.4rem;font-weight:800;font-size:1.1rem;letter-spacing:-.01em;color:var(--accent);text-decoration:none;white-space:nowrap}.top img{width:24px;height:24px;border-radius:6px}.top span{color:var(--wire)}.bar .find{font-size:.85rem;white-space:nowrap}
 h1{font-family:var(--h);font-size:1.7rem;line-height:1.2;margin:1rem 0 .3rem}.lead{color:var(--text-2);margin:0 0 1.25rem}
 .box{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:1rem 1.1rem;margin-bottom:1.75rem}
 .box h2{font-family:var(--h);font-size:1.05rem;margin:0 0 .35rem}.box p{margin:.2rem 0 .8rem;color:var(--text-2);font-size:.92rem}
 .row{display:flex;gap:.5rem;flex-wrap:wrap}.row input{flex:1 1 16rem;min-width:0;font:inherit;font-size:.85rem;padding:.45rem .55rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)}
-.btn{display:inline-block;font:inherit;font-size:.88rem;font-weight:600;padding:.45rem .8rem;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;text-decoration:none;cursor:pointer}
+.btn{display:inline-block;font:inherit;font-size:.88rem;font-weight:600;padding:.45rem .8rem;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:var(--on);text-decoration:none;cursor:pointer}
 .btn.alt{background:transparent;color:var(--accent)}.apps{margin-top:.7rem}
-.ways{padding-left:1.1rem;margin:.9rem 0 0;font-size:.92rem;color:var(--text-2)}.ways li{margin:.55rem 0}.ways b{color:var(--text)}.ways .apps{margin-top:.5rem}
-details{margin-top:.8rem;font-size:.9rem;color:var(--text-2)}summary{cursor:pointer;color:var(--text)}details li{margin:.35rem 0}
+.ways{padding-left:1.1rem;margin:.6rem 0 0;font-size:.92rem;color:var(--text-2)}.ways li{margin:.5rem 0}.ways b{color:var(--text)}
+details{font-size:.92rem;color:var(--text-2)}summary{cursor:pointer;color:var(--text)}
 [hidden]{display:none!important}
-.nav{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.25rem 1rem;margin:0}
-.pick{list-style:none;margin:0;padding:0}.pick>li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.8rem 0;border-top:1px solid var(--border)}
-.pick>li>div:first-child{flex:1 1 16rem}.pick b{display:block}.pick span{display:block;font-size:.88rem;color:var(--text-2)}
-.pick .btn{min-width:9.5rem;text-align:center;padding:.6rem .9rem}.pick .btn.alt{min-width:0;padding:.45rem .8rem}
-.pick input{flex:1 1 100%;min-width:0;font:inherit;font-size:.85rem;padding:.45rem .55rem;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text)}
-@media(max-width:480px){.pick>li>.btn{flex:1 1 100%}}
-.keep{font-size:.88rem;color:var(--text-2);margin:-.75rem 0 1.5rem}.keep .btn{margin-left:.3rem;padding:.2rem .6rem;font-size:.8rem}
-details.box{margin-top:0;font-size:1rem;color:inherit}details.box>summary{list-style:none;cursor:pointer}details.box>summary::-webkit-details-marker{display:none}
-details.box>summary h2{display:inline;margin:0}details.box>summary::after{content:"Show";float:right;font-size:.8rem;color:var(--accent);font-weight:600}details.box[open]>summary::after{content:"Hide"}
-details.box[open]>summary{margin-bottom:.35rem}
+.follow{margin:0 0 .7rem}.follow h2{font-family:var(--h);font-size:1.05rem;margin:0 0 .5rem}
+.way{background:var(--surface);border:1px solid var(--accent);border-radius:8px;margin-bottom:.45rem}
+.way>summary{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:46px;padding:.4rem .9rem;font-size:.95rem;font-weight:600;color:var(--accent);list-style:none;border-radius:7px}
+.way>summary::-webkit-details-marker{display:none}.way>summary::after{content:"+";font-size:1.25rem;line-height:1}.way[open]>summary::after{content:"\\2212"}
+.way.first>summary{background:var(--accent);color:var(--on)}.way>div{padding:.3rem .9rem 1rem}.way p{margin:.6rem 0}.way .btn{padding:.6rem 1rem}.way ol{margin:.6rem 0;padding-left:1.3rem}.way ol li{margin:.35rem 0}
+.note{background:var(--tint);border-left:3px solid var(--accent);border-radius:6px;padding:.75rem 1rem;margin:0 0 1.2rem;font-size:.92rem}.note p{margin:0}.note p+p{margin-top:.5rem}
+.keep{font-size:.88rem;color:var(--text-2);margin:0 0 1.4rem}.keep .btn{margin-left:.3rem;padding:.2rem .6rem;font-size:.8rem}
+.part{font-size:.92rem;color:var(--text-2);margin:0 0 1.2rem}.part .chips{margin-top:.4rem}
 .latest{font-family:var(--h);font-size:1.15rem;margin:0 0 .6rem}.since{font-size:.85rem;color:var(--text-3);margin:-.3rem 0 .7rem}
 .cards{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.85rem}
-.card{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--sc,var(--accent));border-radius:6px;padding:.9rem 1.15rem .75rem;box-shadow:0 1px 4px rgba(0,0,0,.05)}
+.card{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:6px;padding:.9rem 1.15rem .75rem;box-shadow:0 1px 4px rgba(0,0,0,.05)}
 .ch{display:flex;flex-wrap:wrap;align-items:baseline;gap:.4em;font-size:.78rem;color:var(--text-3);line-height:1.3}
 .cn{font-family:var(--h);font-weight:700;font-size:.9rem;color:var(--text)}
-.new{display:none;margin-left:.2rem;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#fff;background:var(--accent);border-radius:999px;padding:.05rem .5rem}.is-new .new{display:inline-block}
-.hl{display:block;margin-top:.5rem;font-family:var(--h);font-size:1.15rem;font-weight:700;line-height:1.3;color:var(--sc,var(--accent));text-decoration:none;text-wrap:balance}.hl:hover{text-decoration:underline}
+.new{display:none;margin-left:.2rem;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--on);background:var(--accent);border-radius:999px;padding:.05rem .5rem}.is-new .new{display:inline-block}
+.hl{display:block;margin-top:.5rem;font-family:var(--h);font-size:1.15rem;font-weight:700;line-height:1.3;color:var(--accent);text-decoration:none;text-wrap:balance}.hl:hover{text-decoration:underline}
 .ex{margin:.45rem 0 0;font-family:var(--h);font-size:.95rem;line-height:1.55;color:var(--text-2)}
 .cf{margin-top:.65rem;padding-top:.55rem;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;font-size:.76rem}.cf a{color:var(--text-3);text-decoration:none}.cf a:hover{color:var(--accent)}
-@media(prefers-color-scheme:dark){.hl{color:color-mix(in srgb,var(--sc,var(--accent)) 45%,#fff)}}
 footer{margin-top:2rem;font-size:.85rem;color:var(--text-3)}
 
 .st{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:1rem 1.1rem;margin-bottom:1rem}
 .st h2{font-family:var(--h);font-size:1.15rem;margin:0 0 .6rem}
 .chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:0;padding:0;list-style:none}
-.chips a{display:inline-block;font-size:.85rem;padding:.28rem .7rem;border-radius:999px;border:1px solid var(--border);color:var(--text);text-decoration:none;background:var(--bg)}
+.chips a{display:inline-block;font-size:.88rem;padding:.45rem .8rem;border-radius:999px;border:1px solid var(--border);color:var(--text);text-decoration:none;background:var(--bg)}
 .chips a:hover{border-color:var(--accent);color:var(--accent)}.chips a.all{border-color:var(--accent);color:var(--accent);font-weight:600}
 .st details{margin-top:.75rem}.cl{columns:2 14rem;font-size:.88rem;padding-left:1.1rem;margin:.5rem 0 0}.cl a{color:var(--text)}
 `;
@@ -248,12 +247,6 @@ export function wantsFeedPage(headers: { get(name: string): string | null }, vie
 // Microsoft's Power Automate template that emails each new item of an RSS
 // feed to the signed-in Microsoft 365 user.
 const PA_RSS_EMAIL = "https://make.powerautomate.com/templates/details/abd158fa332542ea89f822a590a75a9c";
-
-// Each state's colour on councilnewswire.au, used for the card edge.
-export const STATE_COLORS: Record<string, string> = {
-  nsw: "#2a6b98", vic: "#2a4a6f", qld: "#8a1d30", sa: "#b33829",
-  wa: "#b07520", tas: "#24663a", nt: "#b05828", act: "#2a5f92",
-};
 
 /** The bsky.app address of a post, from its at:// uri. */
 export function bskyWebUrl(uri: string | null): string | null {
@@ -281,7 +274,7 @@ export function renderManifest(ch: Channel): string {
     scope: path,
     display: "standalone",
     background_color: "#f7f4ef",
-    theme_color: "#df842b",
+    theme_color: "#505B33",
     icons: [
       { src: "/rss/icon-192.png", sizes: "192x192", type: "image/png" },
       { src: "/rss/icon-512.png", sizes: "512x512", type: "image/png" },
@@ -290,8 +283,47 @@ export function renderManifest(ch: Channel): string {
   });
 }
 
+/** The choice of light or dark made on the website, or else the device's, set
+ *  before the page paints. Both share one origin, so they share the setting. */
+export const THEME_JS = `(function(){var v=null;try{v=localStorage.getItem("lgnb_dark")}catch(e){}
+if(v==="1"||(v===null&&window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.setAttribute("data-dark","")})()`;
+
+/** The site's wordmark and a way back to the search, on every edge page. */
+export function pageHeader(site: string): string {
+  return `<header class="bar"><div><a class="top" href="${xmlEscape(site)}/"><img src="/rss/icon-192.png" alt="" width="24" height="24">Council News <span>Wire</span></a><a class="find" href="${xmlEscape(site)}/">Find another area</a></div></header>`;
+}
+
+/** Shown when a person opens an address that isn't a feed. */
+export function renderNotFound(site: string): string {
+  return `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Page not found · Council News Wire</title><meta name="robots" content="noindex"><script>${THEME_JS}</script><style>${PAGE_CSS}</style></head><body>${pageHeader(site)}<main>
+<h1>We don't have that page</h1><p class="lead">The address may be mistyped, or the area may have been renamed.</p>
+<p><a class="btn" href="${xmlEscape(site)}/">Search for your council or region</a></p><p><a href="/rss/?view=html">See every region, council and state</a></p>
+</main></body></html>`;
+}
+
+/** Councils with no page here, and why. Shown in the search and the index, so
+ *  someone looking for theirs gets an answer instead of "no match". */
+export const NOT_COVERED = [
+  { name: "Pormpuraaw Aboriginal Shire Council", state: "qld", site: "https://www.pormpuraaw.qld.gov.au/", why: "Its website has short undated notices rather than news stories, so there is nothing we can link to." },
+  { name: "Yarrabah Aboriginal Shire Council", state: "qld", site: "https://www.yarrabah.qld.gov.au/", why: "It posts its news as pictures with no text, so there is no headline we can carry." },
+];
+
+export const QUIET_DAYS = 30;
+
+/** An explanation for a council page whose newest story is old, or null. */
+export function quietNote(name: string, newsUrl: string, posts: Post[], now: Date = new Date()): string | null {
+  const newest = posts.reduce((t, p) => Math.max(t, itemDate(p, now).getTime()), 0);
+  if (newest && now.getTime() - newest <= QUIET_DAYS * 86400e3) return null;
+  const when = newest ? new Date(newest).toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric", timeZone: "Australia/Sydney" }) : "";
+  let home = newsUrl; // some news addresses are feeds, which are no use to a person
+  try { home = new URL(newsUrl).origin + "/"; } catch { /* keep as is */ }
+  return `<div class="note"><p><b>${when ? `Our latest story from ${xmlEscape(name)} is from ${when}.` : `We have no stories from ${xmlEscape(name)} yet.`}</b> We check for news every day. Either the council hasn't published any since, or its website isn't letting our check through. You can <a href="${xmlEscape(home)}">look on its own website</a>.</p><p>You can still follow it: anything new will reach you when it appears here.</p></div>`;
+}
+
 // In-page script: relative times, "New since your last visit" (remembered only
-// in this browser) and an Install button where the browser offers one. Every storage call is guarded:
+// in this browser), the areas opened here so the home page can offer them again (also
+// only in this browser), sharing, and an Install button where the browser offers one. Every storage call is guarded:
 // private windows and blocked storage just skip the extras.
 const FEED_PAGE_JS = `(function(){
 var d=document,k="lgn-seen:"+location.pathname,last=null,top="";
@@ -306,6 +338,9 @@ try{if(top)localStorage.setItem(k,top)}catch(e){}
 var ev,ib=d.getElementById("install");
 addEventListener("beforeinstallprompt",function(e){e.preventDefault();ev=e;ib.hidden=false});
 ib.onclick=function(){if(ev){ev.prompt();ev=null;ib.hidden=true}};
+try{var A=JSON.parse(localStorage.getItem("cnw-areas")||"[]"),me={p:location.pathname,n:d.body.getAttribute("data-name")};
+A=[me].concat(A.filter(function(x){return x&&x.p!==me.p})).slice(0,4);localStorage.setItem("cnw-areas",JSON.stringify(A))}catch(e){}
+var s=d.getElementById("send");if(navigator.share)s.onclick=function(e){e.preventDefault();navigator.share({title:d.title,url:d.getElementById("u").value+"?view=html"}).catch(function(){})};
 d.getElementById("c").onclick=function(){var b=this,i=d.getElementById("u");(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(function(){b.textContent="Copied"},function(){i.select();d.execCommand("copy");b.textContent="Copied"})};
 })()`;
 
@@ -316,18 +351,17 @@ export type BlueskyOption =
   | { kind: "feed" | "account"; url: string }
   | { kind: "regions"; regions: { name: string; path: string }[] };
 
-function renderBlueskyOption(b?: BlueskyOption): string {
-  if (!b) return "";
-  if (b.kind === "regions") {
-    if (!b.regions.length) return "";
-    const links = b.regions.map((r) => `<a class="btn alt" href="${xmlEscape(r.path)}?view=html">${xmlEscape(r.name)}</a>`).join(" ");
-    return `<li><div><b>On Bluesky</b><span>Bluesky feeds cover whole regions. This council is in:</span></div><div class="row">${links}</div></li>`;
-  }
-  const how = b.kind === "feed"
-    ? "Open the feed, then tap the pin to keep it beside your Following feed. Pinning needs a free Bluesky account."
-    : "Follow the account that posts this state or territory's stories. Following needs a free Bluesky account.";
-  return `<li><div><b>On Bluesky</b><span>${how}</span></div><a class="btn" href="${xmlEscape(b.url)}">Open on Bluesky</a></li>`;
+function renderBlueskyOption(name: string, b?: BlueskyOption): string {
+  if (!b || b.kind === "regions") return "";
+  const then = b.kind === "feed" ? "tap the pin to keep it beside your Following feed" : "tap Follow";
+  return `<details class="way" name="follow"><summary>On Bluesky</summary><div>
+    <p><b>Already on Bluesky?</b> Open ${xmlEscape(name)}, then ${then}.</p>
+    <p><b>New to it?</b> <a href="https://bsky.app/" target="_blank" rel="noopener">Create a free account</a> first, then come back to this page and press the button. Bluesky won't remember the feed while you sign up.</p>
+    <p><a class="btn" href="${xmlEscape(b.url)}" target="_blank" rel="noopener">Open on Bluesky</a></p></div></details>`;
 }
+
+/** Email without an account: the feed and a daily digest are filled in. */
+export const dailyEmailUrl = (feed: string) => `https://blogtrottr.com/?subscribe=${encodeURIComponent(feed)}&schedule=6`;
 
 export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption }, posts: Post[], site: string, now: Date = new Date()): string {
   const enc = encodeURIComponent(ch.selfUrl);
@@ -338,7 +372,7 @@ export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption }, posts:
     const bsky = bskyWebUrl(p.uri);
     const ex = p.excerpt ? (p.excerpt.length > 260 ? p.excerpt.slice(0, 257).trimEnd() + "…" : p.excerpt) : "";
     return `
-      <li class="card" style="--sc:${STATE_COLORS[p.state] ?? "var(--accent)"}" data-at="${xmlEscape(p.posted_at)}">
+      <li class="card" data-at="${xmlEscape(p.posted_at)}">
         <div class="ch"><span class="cn">${xmlEscape(p.council_name)}</span><span class="dot">·</span><time datetime="${d.toISOString()}">${fmt(d)}</time><span class="new">New</span></div>
         <a class="hl" href="${xmlEscape(p.url)}">${xmlEscape(p.title)}</a>
         ${ex ? `<p class="ex">${xmlEscape(ex)}</p>` : ""}
@@ -346,7 +380,12 @@ export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption }, posts:
       </li>`;
   }).join("");
   const name = shortName(ch.title);
-  const bluesky = renderBlueskyOption(ch.bluesky);
+  const bluesky = renderBlueskyOption(name, ch.bluesky);
+  const regions = ch.bluesky?.kind === "regions" ? ch.bluesky.regions : [];
+  const isCouncil = ch.bluesky?.kind === "regions";
+  const quiet = isCouncil ? quietNote(name, ch.link, posts, now) : null;
+  const pageUrl = `${ch.selfUrl}?view=html`;
+  const mail = `mailto:?subject=${encodeURIComponent(ch.title)}&body=${encodeURIComponent(`Latest stories, and how to follow them: ${pageUrl}`)}`;
   const manifest = `${ch.selfUrl}?view=manifest`;
   return `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${xmlEscape(ch.title)} · Council News Wire</title>
@@ -356,36 +395,44 @@ export function renderFeedPage(ch: Channel & { bluesky?: BlueskyOption }, posts:
 <link rel="icon" href="/rss/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/rss/icon-180.png">
 <meta name="apple-mobile-web-app-title" content="${xmlEscape(shortName(ch.title))}">
-<meta name="theme-color" content="#df842b">
-<style>${PAGE_CSS}</style></head><body><main>
-<p class="nav"><a class="top" href="${xmlEscape(site)}">Council News Wire</a> <a href="${xmlEscape(site)}">Find another area</a></p>
+<meta name="theme-color" content="#505B33">
+<script>${THEME_JS}</script>
+<style>${PAGE_CSS}</style></head><body data-name="${xmlEscape(name)}">${pageHeader(site)}<main>
 <h1>${xmlEscape(ch.title)}</h1>
 <p class="lead">${xmlEscape(ch.description)}</p>
-<details class="box" id="subbox" open>
-  <summary><h2 id="sub">Follow ${xmlEscape(name)}</h2></summary>
-  <p>Pick how you want it. New stories arrive after our daily check of each council. There is no account with us.</p>
-  <ul class="pick">
-    <li><div><b>By email</b><span>Feedrabbit, a separate service, emails you each new story. You sign up with them; their free plan sends up to 20 emails a day.</span></div>
-      <a class="btn" href="https://feedrabbit.com/subscriptions/new?url=${enc}">Get it by email</a></li>
-    ${bluesky}
-    <li><div><b>RSS, Teams, Slack or Outlook</b><span>Copy this feed's address and paste it where you read. Steps are below.</span></div>
-      <button class="btn" id="c" type="button">Copy address</button>
-      <input id="u" value="${xmlEscape(ch.selfUrl)}" readonly aria-label="Feed address" onclick="this.select()"></li>
-  </ul>
-  <details><summary>Steps for Outlook, Teams, Slack and feed readers</summary><ul class="ways">
-    <li><b>Work email (Microsoft 365):</b> open Microsoft's <a href="${PA_RSS_EMAIL}">RSS feed to send e-mail</a> template, sign in with your work account and paste the address. Some organisations need IT to allow Power Automate first.</li>
+<section class="follow" id="follow" aria-labelledby="fh"><h2 id="fh">Follow ${xmlEscape(name)}</h2>
+  <details class="way first" name="follow"><summary>By email, once a day</summary><div>
+    <p>Blogtrottr, a separate service, sends one email on days with new stories. There is no account to create.</p>
+    <ol><li>Press the button. This area and “Daily digest” are already filled in. If it asks about advertising cookies, you can reject them.</li>
+      <li>Type your email address and press <b>Feed Me</b>.</li>
+      <li>Check your inbox. If Blogtrottr asks you to confirm, press the link in its email. Then you're done.</li></ol>
+    <p><a class="btn" href="${xmlEscape(dailyEmailUrl(ch.selfUrl))}" target="_blank" rel="noopener">Set up daily email</a></p>
+    <p>Its free emails carry ads, which pay for Blogtrottr and not for us, and its advertising partner can see when they are opened. Every email has an unsubscribe link.</p>
+    <details><summary>Prefer email without ads?</summary><p>Feedrabbit sends each story as its own email, up to 20 a day on its free plan, and needs an account. It forgets your area while you sign up, so do it in this order:</p>
+      <ol><li><a href="https://feedrabbit.com/" target="_blank" rel="noopener">Create a Feedrabbit account</a>.</li><li>Come back to this page.</li>
+      <li><a href="https://feedrabbit.com/subscriptions/new?url=${enc}" target="_blank" rel="noopener">Add ${xmlEscape(name)} to Feedrabbit</a> and press Subscribe.</li></ol></details>
+  </div></details>
+  ${bluesky}
+  <details class="way" name="follow"><summary>In Teams, Slack, Outlook or a feed reader</summary><div>
+    <p>Copy this address, then paste it where you read.</p>
+    <div class="row"><input id="u" value="${xmlEscape(ch.selfUrl)}" readonly aria-label="Feed address" onclick="this.select()"><button class="btn" id="c" type="button">Copy address</button></div>
+    <ul class="ways">
     <li><b>A Teams channel:</b> in the channel, open Workflows, choose “Post to a channel when an RSS feed is updated” and paste the address.</li>
     <li><b>Slack:</b> type <code>/feed subscribe</code> followed by the address in the channel.</li>
-    <li><b>A feed reader</b> (Feedly, NetNewsWire, Reeder, Thunderbird and others): add a new feed and paste the address. Or <a href="https://www.inoreader.com/?add_feed=${enc}">add it to Inoreader</a>.</li>
-    <li><b>Outlook (classic, Windows):</b> right-click RSS Subscriptions, choose Add a New RSS Feed, and paste the address. The new Outlook does not read feeds; use one of the email options instead.</li>
+    <li><b>Work email (Microsoft 365):</b> open Microsoft's <a href="${PA_RSS_EMAIL}" target="_blank" rel="noopener">RSS feed to send e-mail</a> template, sign in with your work account and paste the address. Some organisations need IT to allow Power Automate first.</li>
+    <li><b>A feed reader</b> (Feedly, NetNewsWire, Reeder, Thunderbird and others): add a new feed and paste the address. Or <a href="https://www.inoreader.com/?add_feed=${enc}" target="_blank" rel="noopener">add it to Inoreader</a>.</li>
+    <li><b>Outlook (classic, Windows):</b> right-click RSS Subscriptions, choose Add a New RSS Feed, and paste the address. The new Outlook does not read feeds; use email above instead.</li>
     <li><b>Media monitoring tools:</b> most accept an RSS address as a source.</li>
-  </ul></details>
-</details>
-<p class="keep">Check back any time: bookmark this page, or add it to your phone's home screen (on iPhone tap Share, then Add to Home Screen; on Android open the ⋮ menu). <button class="btn alt" id="install" type="button" hidden>Install</button></p>
+  </ul></div></details>
+</section>
+<p class="keep">Not now? <a id="send" href="${xmlEscape(mail)}">Send this page to yourself</a> or a colleague, or bookmark it. <button class="btn alt" id="install" type="button" hidden>Install</button></p>
+${quiet ?? ""}
+${regions.length ? `<div class="part">To add neighbouring councils, or to follow on Bluesky, choose a region:<ul class="chips">${regions.map((r) => `<li><a href="${xmlEscape(r.path)}?view=html">${xmlEscape(r.name)}</a></li>`).join("")}</ul></div>` : ""}
 <h2 class="latest">Latest stories</h2>
 <p class="since" id="since" hidden></p>
-<ol class="cards">${cards || "<li>No stories in the last few months.</li>"}</ol>
-<footer><a href="${xmlEscape(site)}">Find another area</a> · <a href="/rss/">Every feed</a></footer>
+<ol class="cards">${cards || "<li>No stories yet.</li>"}</ol>
+<footer><p>${posts.length ? "These are the latest stories. " : ""}<a href="#follow">Follow ${xmlEscape(name)}</a> to get new ones.</p>
+<a href="${xmlEscape(site)}/">Find another area</a> · <a href="/rss/?view=html">Every region, council and state</a></footer>
 </main>
 <script>${FEED_PAGE_JS}</script>
 </body></html>
@@ -469,6 +516,7 @@ export function buildAreas(feeds: Feed[], councils: { id: string; name: string; 
   const size = new Map(feeds.map((f) => [f.id, f.council_ids.length]));
   return {
     regions: feeds.map((f) => ({ id: f.id, name: f.name, state: f.state.toLowerCase(), councils: f.council_ids.length })),
+    missing: NOT_COVERED.map(({ name, state, site, why }) => ({ name, state, site, why })),
     councils: councils.map((c) => ({
       id: c.id, name: c.name, state: c.state.toLowerCase(),
       // Smallest first: the closest match to "my area" leads.
