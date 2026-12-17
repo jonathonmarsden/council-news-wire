@@ -256,6 +256,9 @@ test("email has the account created first, then the area added, and never carrie
   const account = html.indexOf("https://feedrabbit.com/signup"), add = html.indexOf(emailUrl("https://h/rss/a.xml"));
   assert.ok(account > 0 && add > account && html.includes(">Add Hunter<"));
   assert.ok(!/blogtrottr/i.test(html));
+  // Feedrabbit delivers nothing until the link in its activation email is clicked.
+  const activate = html.indexOf("click the link in it");
+  assert.ok(activate > 0 && activate < add);
 });
 
 test("every way to follow that leaves the site opens beside the page, so the area is never lost", () => {
