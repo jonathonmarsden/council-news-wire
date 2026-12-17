@@ -57,7 +57,10 @@ is of the signed-in account asking for the feed and the day; for RSS it is of
 address, user agent and day. So people can be counted within a day but not
 followed from one day to the next, and a day's hashes can't be matched against
 the public follower lists on another day. No IP address, account or user agent
-string is stored. Analytics Engine keeps data for three months.
+string is stored. The one thing kept from a user agent is the program's name:
+a known reader such as Feedly, or for a program we don't know yet (never a
+browser) the first word it gives itself, so we can tell which services fetch
+the feeds. Analytics Engine keeps data for three months.
 
 (Until 10 Nov 2026 the Bluesky hash had no day in it, which made it a lasting
 pseudonymous ID. Those points expire by Feb 2027.)
