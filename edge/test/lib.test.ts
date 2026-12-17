@@ -6,7 +6,7 @@ import {
   cleanPost, decodeCursor, didDocument, encodeCursor, feedIdFromUri, itemDate, renderOpml, renderRss, xmlEscape,
   type Post, wantsFeedPage, renderFeedPage, renderManifest, bskyWebUrl, shortName,
   classifyClient, viewerDid, hashId, cacheKey, legacyRedirect, buildAreas,
-  quietNote, dailyEmailUrl, renderNotFound, NOT_COVERED,
+  pagePath, feedPath, quietNote, dailyEmailUrl, renderNotFound, NOT_COVERED,
 } from "../src/lib.ts";
 
 const DID = "did:plc:publisher";
@@ -126,8 +126,8 @@ test("posts never sent to Bluesky get no Bluesky link", () => {
 
 test("manifest opens the feed page it was added from", () => {
   const m = JSON.parse(renderManifest({ title: "Hunter & Central Coast council news", description: "d", link: "https://x", selfUrl: "https://h/rss/nsw-hunter.xml" }));
-  assert.equal(m.start_url, "/rss/nsw-hunter.xml?view=html");
-  assert.equal(m.scope, "/rss/nsw-hunter.xml");
+  assert.equal(m.start_url, "/area/nsw-hunter");
+  assert.equal(m.scope, "/area/nsw-hunter");
   assert.equal(m.short_name, "Hunter & Central Coast");
   assert.equal(m.display, "standalone");
   assert.ok(m.icons.some((i: any) => i.sizes === "512x512"));
@@ -229,8 +229,8 @@ test("every area page offers Bluesky the way that area supports it", () => {
   const ch = { title: "Melbourne's west council news", description: "d", link: "https://x", selfUrl: "https://h/rss/vic-melb-west.xml" };
   const feed = renderFeedPage({ ...ch, bluesky: { kind: "feed", url: "https://bsky.app/profile/did:plc:p/feed/vic-melb-west" } }, [], "https://site");
   assert.ok(feed.includes('href="https://bsky.app/profile/did:plc:p/feed/vic-melb-west"') && feed.includes("tap the pin") && feed.includes("come back to this page"));
-  const council = renderFeedPage({ ...ch, bluesky: { kind: "regions", regions: [{ name: "A & B", path: "/rss/vic-m9.xml" }] } }, [], "https://site");
-  assert.ok(council.includes('href="/rss/vic-m9.xml?view=html">A &amp; B<') && !council.includes("tap the pin"));
+  const council = renderFeedPage({ ...ch, bluesky: { kind: "regions", regions: [{ name: "A & B", path: "/area/vic-m9" }] } }, [], "https://site");
+  assert.ok(council.includes('href="/area/vic-m9">A &amp; B<') && !council.includes("tap the pin"));
   assert.ok(!renderFeedPage(ch, [], "https://site").includes("<summary>On Bluesky"));
 });
 
@@ -281,4 +281,29 @@ test("councils without a page are explained, and are not in the data", () => {
   for (const c of NOT_COVERED) assert.ok(!names.has(c.name) && c.why && c.site.startsWith("https://"));
   assert.equal(buildAreas([], []).missing.length, NOT_COVERED.length);
   assert.ok(renderNotFound("https://site").includes('href="https://site/"'));
+});
+
+test("every feed has one page address, and it leads back to the same feed", () => {
+  const feeds = ["/rss/state/nsw.xml", ...data.feeds.map((f) => `/rss/${f.id}.xml`),
+    ...Object.keys(data.councils).map((id) => `/rss/council/${encodeURIComponent(id)}.xml`)];
+  const pages = feeds.map(pagePath);
+  assert.equal(new Set(pages).size, feeds.length);
+  for (const [i, p] of pages.entries()) { assert.ok(!p.includes(".xml")); assert.equal(feedPath(p), feeds[i]); }
+  assert.equal(pagePath("/rss/state/nsw.xml"), "/nsw");
+  assert.equal(feedPath("/nsw/"), "/rss/state/nsw.xml");
+  for (const p of ["/", "/nswx", "/area/", "/area/a/b", "/constructor"]) assert.equal(feedPath(p), null, p);
+  assert.equal(pagePath("/rss/feeds.opml"), "/rss/feeds.opml");
+});
+
+test("a shared area page previews as that area, at its short address", () => {
+  const html = renderFeedPage({ title: "Hunter council news", description: "d", link: "https://x", selfUrl: "https://h/rss/nsw-hunter.xml" }, [], "https://h");
+  assert.ok(html.includes('property="og:title" content="Hunter council news"') && html.includes('property="og:url" content="https://h/area/nsw-hunter"'));
+  assert.ok(html.includes("https%3A%2F%2Fh%2Farea%2Fnsw-hunter") && !html.includes("view=html"));
+});
+
+test("a state page leads to its regions and councils, and new people to its starter pack", () => {
+  const html = renderFeedPage({ title: "Victoria council news", description: "d", link: "https://x", selfUrl: "https://h/rss/state/vic.xml",
+    bluesky: { kind: "account", url: "https://bsky.app/profile/a", pack: "https://bsky.app/starter-pack/p/k" },
+    parts: { regions: [{ name: "M9", path: "/area/vic-m9" }], councils: [{ name: "A & B", path: "/council/ab" }] } }, [], "https://h");
+  assert.ok(html.includes('href="/area/vic-m9">M9<') && html.includes('href="/council/ab">A &amp; B<') && html.includes("https://bsky.app/starter-pack/p/k"));
 });

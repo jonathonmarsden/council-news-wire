@@ -34,6 +34,8 @@ everything else to the same path on `councilnewswire.au` (see
 | `/rss/state/<state>.xml` | One state or territory (`nsw`, `vic`, …) |
 | `/rss/<feed-id>.xml` | One region feed, e.g. `/rss/vic-m9.xml` |
 | `/rss/council/<council-id>.xml` | One council, e.g. `/rss/council/brisbane.xml` |
+| `/vic`, `/area/<feed-id>`, `/council/<council-id>` | The page for people: latest stories and how to follow. Opening an `/rss/….xml` address in a browser goes there |
+| `/rss/areas.json` | Every region and council, for the website's search |
 | `/rss/feeds.opml` | All of the above, for importing into a reader |
 | `/.well-known/did.json` | The feed generator's `did:web` document |
 | `/xrpc/app.bsky.feed.describeFeedGenerator` | The feeds this service offers |

@@ -44,7 +44,10 @@ export default defineConfig({
       feed("/edge/*"),
       ...(moved
         ? [feed("/*"), pub("/.well-known/did.json"), pub("/xrpc/app.bsky.feed.*"), pub("/ingest"),
-           pub("/rss"), pub("/rss/*"), pub("/edge/*")]
+           pub("/rss"), pub("/rss/*"), pub("/edge/*"),
+           // Pages for people. The trailing * lets a query string through.
+           pub("/area/*"), pub("/council/*"),
+           ...["nsw", "vic", "qld", "wa", "sa", "tas", "nt", "act"].map((st) => pub(`/${st}*`))]
         : [feed("/rss"), feed("/rss/*")]),
     ],
   },
