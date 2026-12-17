@@ -15,6 +15,7 @@ import {
   type Feed, type Post, STATES, STATE_NAMES, clampLimit, cleanPost, decodeCursor,
   didDocument, encodeCursor, feedIdFromUri, feedUri, renderOpml, renderRss, wantsFeedPage, renderFeedPage, renderManifest, PAGE_CSS,
   classifyClient, hashId, viewerDid, cacheKey, buildAreas, type BlueskyOption,
+  NOT_COVERED, THEME_JS, pageHeader, renderNotFound,
 } from "./lib";
 import { legacyRedirect } from "./lib";
 import { ICON_180_PNG, ICON_192_PNG, ICON_512_PNG } from "./icons";
@@ -188,7 +189,10 @@ async function rss(url: URL, env: Env, page = false): Promise<Response> {
   if (path === "/rss" ) return index(env);
   if (path === "/rss/feeds.opml") return opml(env);
   const r = resolveChannel(path, `https://${env.PUBLIC_HOST}`);
-  if (!r) return new Response("not found", { status: 404 });
+  if (!r) {
+    return page ? new Response(renderNotFound(SITE), { status: 404, headers: PAGE_HEADERS })
+      : new Response("not found", { status: 404 });
+  }
   const { ch, where, arg } = r;
 
   const stmt = env.DB.prepare(
@@ -228,21 +232,23 @@ function index(env: Env): Response {
   const councils = (st: string) => Object.values(COUNCILS).filter((c) => c.state === st).sort((a, b) => a.name.localeCompare(b.name));
   const sections = STATES.map((st) => `
 <section class="st"><h2>${esc(STATE_NAMES[st])}</h2>
-  <ul class="chips">${chip(`/rss/state/${st}.xml`, `All of ${STATE_NAMES[st]}`, "all")}${byState(st).map((f) => chip(`/rss/${f.id}.xml`, f.name)).join("")}</ul>
-  <details><summary>${st === "act" ? "Each source" : "Each council"} (${councils(st).length})</summary><ul class="cl">${councils(st).map((c) => `<li><a href="/rss/council/${encodeURIComponent(c.id)}.xml">${esc(c.name)}</a></li>`).join("")}</ul></details>
+  <ul class="chips">${chip(`/rss/state/${st}.xml?view=html`, `All of ${STATE_NAMES[st]}`, "all")}${byState(st).map((f) => chip(`/rss/${f.id}.xml?view=html`, f.name)).join("")}</ul>
+  <details><summary>${st === "act" ? "Each source" : "Each council"} (${councils(st).length})</summary><ul class="cl">${councils(st).map((c) => `<li><a href="/rss/council/${encodeURIComponent(c.id)}.xml?view=html">${esc(c.name)}</a></li>`).join("")}</ul></details>
 </section>`).join("");
   const html = `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Every feed · Council News Wire</title>
 <meta name="description" content="RSS feeds for every Australian council, region and state.">
 <link rel="icon" href="/rss/icon-192.png" type="image/png">
-<style>${PAGE_CSS}</style></head><body><main>
-<a class="top" href="${SITE}">Council News Wire</a>
+<script>${THEME_JS}</script><style>${PAGE_CSS}</style></head><body>${pageHeader(SITE)}<main>
 <h1>Every region, council and state</h1>
-<p class="lead">News from every Australian council, relayed from each council's own news page. Every item links to the original story.</p>
+<p class="lead">News from 536 of Australia's 538 councils and the ACT Government, relayed from each council's own news page. Every item links to the original story.</p>
 <section class="box"><h2>How it works</h2>
 <p>Open any area below to read its latest stories and follow it by email, on Bluesky, in Teams or Slack, or in a feed reader. Not sure which region is yours? <a href="${SITE}">Search for your council</a>.</p>
 <p>For feed readers: <a href="/rss/all.xml">all of Australia</a> in one feed, or <a href="/rss/feeds.opml">every feed</a> as an OPML file to import.</p></section>
 ${sections}
+<section class="box" id="missing"><h2>Is your council missing or quiet?</h2>
+<p>We check every council's news page once a day. If a council's page here has no recent story, either it hasn't published one or its website isn't letting our check through. Its page says when our latest story is from.</p>
+<p>Two councils have no page here:</p><ul class="ways">${NOT_COVERED.map((c) => `<li><b>${esc(c.name)}:</b> ${esc(c.why)} <a href="${esc(c.site)}">Its website</a>.</li>`).join("")}</ul></section>
 <footer><a href="${SITE}">Back to the news site</a></footer>
 </main></body></html>`;
   return new Response(html, { headers: { ...PAGE_HEADERS, "cache-control": `public, max-age=${RSS_MAX_AGE}` } });
