@@ -98,7 +98,7 @@ export function feedPath(path: string): string | null {
 
 // Part of the cache key for pages. Raise it when a page's markup changes, so a
 // deploy shows at once instead of when the last copies expire.
-const PAGE_VERSION = "7";
+const PAGE_VERSION = "8";
 
 /** The edge cache key for a request: the path plus only the parameters that
  *  change the answer. Anything else in the query string is dropped, so adding
@@ -248,7 +248,7 @@ details{font-size:.92rem;color:var(--text-2)}summary{cursor:pointer;color:var(--
 .keep{font-size:.88rem;color:var(--text-2);margin:0 0 1.4rem}.keep .btn{margin-left:.3rem;padding:.2rem .6rem;font-size:.8rem}
 .who{border-top:1px solid var(--border);margin-top:2rem;padding-top:1rem;font-size:.95rem;color:var(--text-2)}.who p{margin:0 0 .6rem}
 .parts{margin-bottom:1rem}
-.part{font-size:.92rem;color:var(--text-2);margin:0 0 1.2rem}.part .chips{margin-top:.4rem}
+.part{font-size:.92rem;color:var(--text-2);margin:0 0 1.2rem}.part.after{margin:1.4rem 0 0}.part .chips{margin-top:.4rem}
 .latest{font-family:var(--h);font-size:1.15rem;margin:0 0 .6rem}.since{font-size:.85rem;color:var(--text-3);margin:-.3rem 0 .7rem}
 .cards{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.85rem}
 .card{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:6px;padding:.9rem 1.15rem .75rem;box-shadow:0 1px 4px rgba(0,0,0,.05)}
@@ -526,10 +526,10 @@ ${renderParts(name, ch.parts)}
 </section>
 <p class="keep">Not now? <a class="send" data-do="send" href="${xmlEscape(mail)}">Send this page to yourself</a> or a colleague, or bookmark it. <button class="btn alt" id="install" type="button" hidden>Install</button></p>
 ${quiet ?? ""}
-${regions.length ? `<div class="part">To add neighbouring councils, choose a region:<ul class="chips">${regions.map((r) => `<li><a href="${xmlEscape(r.path)}">${xmlEscape(r.name)}</a></li>`).join("")}</ul></div>` : ""}
 <h2 class="latest">Latest stories</h2>
 <p class="since" id="since" hidden></p>
 <ol class="cards">${cards || "<li>No stories yet.</li>"}</ol>
+${regions.length ? `<div class="part after">Want neighbouring councils too? Choose a region:<ul class="chips">${regions.map((r) => `<li><a href="${xmlEscape(r.path)}">${xmlEscape(r.name)}</a></li>`).join("")}</ul></div>` : ""}
 <aside class="who"><p>Hello, I'm Jonathon. I was a councillor for eight years and could rarely see what other councils were doing, so I built this. The stories are each council's own, and I don't choose them: <a href="https://github.com/jonathonmarsden/council-news-wire/blob/master/docs/WHAT_IS_NOT_CARRIED.md" target="_blank" rel="noopener">the rules are published</a>.</p>
 <p>I run it as a public service, to help people take part in the life of their city or shire.</p>
 <p>Something wrong or missing? <a href="mailto:hello@councilnewswire.au">hello@councilnewswire.au</a> comes to me.</p></aside>
