@@ -1,10 +1,11 @@
 # Council News Wire
 
-Collects publicly published news from every Australian local council and
-republishes it as attributed links on eight public Bluesky feeds — one per
-state and territory.
+Collects publicly published news from Australia's local councils and
+republishes it as attributed links, in one place: a website, RSS feeds, email
+and Bluesky. You can follow a single council, one of 89 regions, or a whole
+state or territory.
 
-**Live feeds, all in one place:** <https://councilnewswire.au>
+**Read and follow:** <https://councilnewswire.au>
 **About the crawler:** <https://councilnewswire.au/bot.html>
 
 [![Tests](https://github.com/jonathonmarsden/council-news-wire/actions/workflows/test.yml/badge.svg)](https://github.com/jonathonmarsden/council-news-wire/actions/workflows/test.yml)
@@ -21,8 +22,9 @@ programs are published across 500+ separate council websites that few
 residents visit.
 
 This project closes that gap. It reads each council's public news page once a
-day and posts the headline, with a link back to the council's own site, to a
-free public feed for that state. There is no paywall and no advertising, and
+day and publishes the headline, with a link back to the council's own site, on
+a free page and feed for that council, its region and its state. There is no
+paywall and no advertising, and
 nobody picks the stories: the rules for what is left out are
 [published](docs/WHAT_IS_NOT_CARRIED.md). Every post sends readers to the
 council.
@@ -36,8 +38,10 @@ podcast, sponsored by the Victorian Local Governance Association.
 ## How it works
 
 ```
-councils' news pages ──▶ collectors ──▶ PostgreSQL ──▶ paced queue ──▶ 8 Bluesky feeds
-    (once daily)       (HTML/RSS/JSON)  (dedup by URL)  (<=18 posts/hr)
+councils' news pages ──▶ collectors ──▶ PostgreSQL ──▶ paced queue ──▶ 8 state Bluesky accounts
+    (once daily)       (HTML/RSS/JSON)  (dedup by URL)  (<=18 posts/hr)           │
+                                                                                  ▼
+                                               edge service: pages, RSS and 89 region feeds
 ```
 
 1. **Schedule** — councils are spread evenly across 24 hours so no shared
@@ -49,6 +53,10 @@ councils' news pages ──▶ collectors ──▶ PostgreSQL ──▶ paced q
    story is published exactly once.
 4. **Publish** — a paced queue posts to the state accounts well below platform
    rate limits, using an atomic claim so a crash can never double-post.
+5. **Serve** — a small edge service ([`edge/`](edge/README.md)) keeps a copy of
+   what has been published and serves it as a page and an RSS feed for every
+   council, region and state, and as the region feeds on Bluesky. Email comes
+   through a separate service that reads the RSS.
 
 Councils are configuration, not code: adding one is a JSON entry in
 `states/<state>/councils.json`. See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -99,6 +107,7 @@ pytest tests/
 | `core/scrapers/` | Collector strategies (HTML, RSS, JSON, browser, CMS-specific) |
 | `core/` | Database models, publishing, validation, processing |
 | `states/` | Per-state council configuration (JSON) |
+| `edge/` | The edge service: pages, RSS and the Bluesky region feeds |
 | `scripts/` | Operations, monitoring and analysis tooling |
 | `docs/` | Architecture, operations runbooks, and project reports |
 | `tests/` | Test suite |
