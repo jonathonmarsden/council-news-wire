@@ -334,7 +334,7 @@ async function cached(url: URL, ctx: ExecutionContext, page: boolean, make: () =
 // One Analytics Engine data point per feed or RSS request, written after the
 // response so it never slows or breaks one. Recorded before the cache, so cached
 // answers are counted too. Fields (query with the Analytics Engine SQL API):
-//   index1  kind: feed (Bluesky), rss (reader), page (browser view of a feed),
+//   index1  kind (prefixed "test-" for our own checks, see below): feed (Bluesky), rss (reader), page (browser view of a feed),
 //           follow (a way to follow opened or used on an area page)
 //   blob1   which feed: a feed id, or an /rss/... path; "unknown" for anything else
 //   blob2   client class (classifyClient): bsky-appview, reader:feedly, bot, ...
@@ -367,7 +367,10 @@ async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss
       const ip = req.headers.get("cf-connecting-ip") || "";
       if (ip && key) viewer = await hashId(key, `rss|${day}|${ip}|${ua || ""}`);
     }
-    env.USAGE.writeDataPoint({ indexes: [kind], blobs: [target, client, viewer, step || first], doubles: [subscribers] });
+    // Analytics Engine thins the rows of a busy index, and our own checks are
+    // the only bursts there are. They get an index of their own so that a
+    // test run cannot cost a real visitor's row.
+    env.USAGE.writeDataPoint({ indexes: [client === "test" ? `test-${kind}` : kind], blobs: [target, client, viewer, step || first], doubles: [subscribers] });
   } catch (e: any) {
     console.error("usage", e?.stack || e);
   }
