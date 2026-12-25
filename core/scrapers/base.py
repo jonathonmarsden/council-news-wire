@@ -40,6 +40,49 @@ _MONTH_WORD = re.compile(
     r'sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?', re.IGNORECASE)
 
 
+# Tags that end a line on the page. Text either side of one is two separate
+# pieces of writing, however the markup is laid out.
+_LINE_BREAKING = frozenset({
+    "address", "article", "aside", "blockquote", "br", "dd", "div", "dl", "dt",
+    "figcaption", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr",
+    "li", "ol", "p", "section", "table", "td", "th", "tr", "ul",
+})
+
+
+def element_text(element) -> str:
+    """The text of an element as a reader sees it, on one line.
+
+    ``get_text(strip=True)`` joins every piece of text with nothing between,
+    so a teaser marked up as ``MEDIA RELEASE<br>Date: 23 December<p>Council
+    appoints...`` comes out as "MEDIA RELEASEDate: 23 DecemberCouncil
+    appoints...". A space belongs wherever the page starts a new line (a
+    ``<br>`` or a block such as ``<p>``), and nowhere else: text split only
+    by inline markup (``<b>C</b>ouncil``) is one word and stays one.
+    """
+    if element is None:
+        return ""
+    if isinstance(element, str):
+        return " ".join(element.split())
+    pieces: List[str] = []
+
+    def walk(node) -> None:
+        for child in getattr(node, "children", []):
+            if isinstance(child, Comment):
+                continue
+            if isinstance(child, str):
+                pieces.append(child)
+                continue
+            breaks = (child.name or "").lower() in _LINE_BREAKING
+            if breaks:
+                pieces.append(" ")
+            walk(child)
+            if breaks:
+                pieces.append(" ")
+
+    walk(element)
+    return " ".join("".join(pieces).split())
+
+
 def _resolve_missing_year(parsed: Optional[datetime], raw: str) -> Optional[datetime]:
     """Roll a year-less date back when the assumed year puts it in the future.
 

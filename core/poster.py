@@ -80,6 +80,46 @@ MIN_LEDE_LEN = 60          # shorter than this reads as a fragment, not a lede
 MAX_LEDE_LEN = 220         # leave room for date, council and tags
 
 
+# What a media release prints above its story: a label, a date line, a
+# release notice. None of it is the story, and all of it is already on the
+# post (the date) or says nothing (the label).
+_MONTHS = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+           r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)")
+_DATE_TEXT = (r"(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?,?\s+)?"
+              rf"(?:\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTHS},?\s+\d{{4}}|{_MONTHS}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+\d{{4}}"
+              r"|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})")
+_RELEASE_HEADER = re.compile(
+    r"^(?:(?:media|press|news)\s+(?:release|statement|alert)|for\s+immediate\s+release|public\s+notice)\b\s*[:|–—-]?\s*"
+    rf"|^(?:date(?:d)?|published|released|issued)\s*:\s*{_DATE_TEXT}\s*[:|–—-]?\s*"
+    rf"|^{_DATE_TEXT}\s*[:|–—-]?\s+(?=[A-Z])",
+    re.IGNORECASE,
+)
+
+
+def _strip_release_header(text: Optional[str], title: str = "") -> Optional[str]:
+    """Drop a release's label, date line and repeated headline from the front
+    of a summary, leaving the story: "MEDIA RELEASE Date: 23 December 2026
+    Council appoints a CEO Mayor Smith has announced..." becomes "Mayor Smith
+    has announced...". Text with none of these comes back unchanged.
+    """
+    if not text:
+        return text
+    clean = " ".join(text.split())
+    head = " ".join((title or "").split())
+    for _ in range(6):
+        before = clean
+        clean = _RELEASE_HEADER.sub("", clean, count=1).lstrip()
+        if head and len(head) >= 8 and clean.lower().startswith(head.lower()):
+            rest = clean[len(head):]
+            # Only when the headline ends there: "Council meets" must not be
+            # cut from the front of "Council meetings move to Tuesdays".
+            if not rest or not rest[0].isalnum():
+                clean = rest.lstrip(" .:|–—-").lstrip()
+        if clean == before:
+            break
+    return clean or None
+
+
 def _first_sentence(text: Optional[str]) -> Optional[str]:
     """Return the opening sentence of `text`, or None if it isn't usable.
 
@@ -583,7 +623,7 @@ class BlueSkyPoster:
         # which is better than opening with nothing.
         lede = title
         if has_card and self._sentence_first_enabled():
-            sentence = _first_sentence(excerpt)
+            sentence = _first_sentence(_strip_release_header(excerpt, title))
             if sentence:
                 lede = sentence
                 excerpt = None  # the sentence IS the text now

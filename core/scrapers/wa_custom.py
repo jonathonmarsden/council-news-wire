@@ -6,7 +6,7 @@ from dateutil import parser as date_parser
 import json
 import re
 
-from .base import BaseScraper, NewsArticle
+from .base import BaseScraper, NewsArticle, element_text
 from core.exceptions import ScrapeError
 
 class WannerooScraper(BaseScraper):
@@ -132,7 +132,7 @@ class PerthScraper(BaseScraper):
             excerpt = ""
             excerpt_tag = item.select_one('.card-list__synopsis')
             if excerpt_tag:
-                excerpt = excerpt_tag.get_text(strip=True)
+                excerpt = element_text(excerpt_tag)
 
             articles.append(self.create_article(
                 title=title,
@@ -422,7 +422,7 @@ class BelmontScraper(BaseScraper):
                             pass
 
                     excerpt_el = item.find(class_="desc")
-                    excerpt = excerpt_el.get_text(strip=True) if excerpt_el else ""
+                    excerpt = element_text(excerpt_el) if excerpt_el else ""
 
                     articles.append(self.create_article(
                         title=title,

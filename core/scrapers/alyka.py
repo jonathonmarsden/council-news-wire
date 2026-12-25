@@ -2,7 +2,7 @@ import json
 from typing import List, Dict, Optional
 from bs4 import BeautifulSoup
 from urllib.parse import urlparse
-from .base import BaseScraper, NewsArticle
+from .base import BaseScraper, NewsArticle, element_text
 from core.exceptions import ScrapeError
 
 class AlykaScraper(BaseScraper):
@@ -175,7 +175,7 @@ class AlykaScraper(BaseScraper):
                 if self.excerpt_selector:
                     excerpt_elem = item.select_one(self.excerpt_selector)
                     if excerpt_elem:
-                        excerpt = excerpt_elem.get_text(strip=True)
+                        excerpt = element_text(excerpt_elem)
 
                 if title and url:
                     full_url = self.make_absolute_url(url)
