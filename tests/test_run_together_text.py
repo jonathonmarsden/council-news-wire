@@ -74,3 +74,42 @@ def test_nothing_left_is_none():
     assert _strip_release_header(f"MEDIA RELEASE Date: 23 December 2026 {TITLE}", TITLE) is None
     assert _strip_release_header(None, TITLE) is None
     assert _strip_release_header("", TITLE) == ""
+
+
+# ---- teasers the site itself has joined (the LGA SA platform) -----------------
+
+from core.scrapers.custom import separate_joined_lines  # noqa: E402
+from core.utils import repair_entities  # noqa: E402
+
+# As served by the council's listing page, 25 December 2026.
+SERVED = ("MEDIA RELEASEDate: 23 December 2026Council appoints Richard Dodson to CEOMayor Allan Aughey OAM, "
+          "has announced the appointment of its new Chief Executive Officer, Mr Richard Dodson, following the "
+          "decision of Council.&ldquo Mr Dodson has been")
+
+
+def test_the_real_teaser_is_put_right_and_the_story_leads():
+    fixed = separate_joined_lines(SERVED)
+    assert fixed.startswith("MEDIA RELEASE Date: 23 December 2026 Council appoints Richard Dodson to CEO Mayor Allan Aughey OAM,")
+    lede = _first_sentence(_strip_release_header(repair_entities(fixed), TITLE))
+    assert lede == ("Mayor Allan Aughey OAM, has announced the appointment of its new Chief Executive Officer, "
+                    "Mr Richard Dodson, following the decision of Council.")
+
+
+def test_other_teasers_from_the_same_page():
+    assert separate_joined_lines("MEDIA RELEASECouncil backs 12 community projects through asset grantsTwelve local projects") \
+        == "MEDIA RELEASE Council backs 12 community projects through asset grants Twelve local projects"
+    untouched = "With the Christmas holiday period approaching, construction works on Vandeleur Road will be taking a short break."
+    assert separate_joined_lines(untouched) == untouched
+
+
+def test_names_with_a_capital_inside_are_left_whole():
+    for name in ("McLaren Vale", "MacKillop", "DeGaris", "LeFevre", "YouTube", "LinkedIn", "PayPal", "eNews", "iPhone",
+                 "WhatsApp", "PlanSA", "ServiceSA", "FitzGerald", "PowerPoint", "CEOs", "MPs", "OAM", "3D", "5G",
+                 "NAIDOC Week", "ANZAC Day", "the SA Government", "$80,000", "COVID-19"):
+        text = f"Residents asked about {name} at the meeting."
+        assert separate_joined_lines(text) == text, name
+
+
+def test_nothing_in_nothing_out():
+    assert separate_joined_lines(None) is None
+    assert separate_joined_lines("") == ""

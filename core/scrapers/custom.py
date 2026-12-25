@@ -459,6 +459,54 @@ class AspNetScraper(CardScraper):
         return articles
 
 
+# Names that are one word with a capital inside. A join repaired below must
+# never split these.
+_ONE_WORD = re.compile(
+    r"\b(?:WhatsApp|PowerPoint|SharePoint|FaceTime|GoFundMe|JavaScript|MasterCard|PayWave|QuickBooks"
+    r"|SnapChat|WordPress|BlueSky|AirBnb|AirBnB|DocuSign|PlayStation|CommBank|AusPost|SafeWork|WorkSafe"
+    r"|HomeStart|ConnectEd|HealthDirect|MyGov|ServiceSA|PlanSA|RevenueSA|HousingSA|GreenWaste"
+    r"|Fitz[A-Z][a-z]+)\b")
+_JOINS = (
+    # "RELEASEDate", "CEOMayor": capitals run into a capitalised word.
+    re.compile(r"(?<=[A-Z]{2})(?=[A-Z][a-z]{2})"),
+    # "2026Council": a number runs into a capitalised word.
+    re.compile(r"(?<=[0-9])(?=[A-Z][a-z]{2})"),
+    # "grantsTwelve": a word of four letters or more runs into a capitalised
+    # word. Four, so "McLaren", "MacKillop", "DeGaris" and "YouTube" are left.
+    re.compile(r"(?<=[a-z]{4})(?=[A-Z][a-z]{2})"),
+)
+
+
+def separate_joined_lines(text: Optional[str]) -> Optional[str]:
+    """Put back the spaces between lines that a site has joined together.
+
+    The LGA SA platform builds each teaser by stripping the article's markup
+    and keeping nothing in its place, so a release reads "MEDIA RELEASEDate:
+    23 December 2026Council appoints a CEOMayor Smith has announced...". The
+    line breaks are gone before we see the page, so they can only be put back
+    from the shape of the text: capitals, a number or a whole word running
+    straight into a capitalised word.
+
+    Used only for this platform's teasers. Applied to ordinary prose it would
+    be wrong more often than right.
+    """
+    if not text:
+        return text
+    kept: List[str] = []
+
+    def hold(match) -> str:
+        kept.append(match.group(0))
+        return f"\x00{len(kept) - 1}\x00"
+
+    out = _ONE_WORD.sub(hold, text)
+    for join in _JOINS:
+        out = join.sub(" ", out)
+    # An opening quote left stuck to the sentence before it and parted from
+    # the one it opens: 'Council.&ldquo Mr Dodson' is 'Council. “Mr Dodson'.
+    out = re.sub(r"([.!?,;:])\s*(?:&ldquo;?|“)\s+(?=\w)", "\\1 “", out)
+    return re.sub(r"\x00(\d+)\x00", lambda m: kept[int(m.group(1))], out)
+
+
 class LGASAScraper(BaseScraper):
     """
     Scraper for SA councils using the LGA SA Funnelback/Squiz search platform.
@@ -556,7 +604,7 @@ class LGASAScraper(BaseScraper):
                 except Exception:
                     pass
 
-            excerpt = element_text(excerpt_el)[:280] if excerpt_el else None
+            excerpt = separate_joined_lines(element_text(excerpt_el))[:280] if excerpt_el else None
 
             articles.append(self.create_article(title, url, date_obj, excerpt))
 
