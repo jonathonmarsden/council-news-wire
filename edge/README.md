@@ -78,13 +78,17 @@ each time the page is opened. It can't tell whether someone finished on another 
 
 Each page also sends one count when it is opened, from its own script
 (`/edge/visit`). Programs that fetch pages without running them, which is most
-crawlers whatever they call themselves, send nothing, so this is the count of
-visitors to trust; the per-request `page` count includes them. It holds the
+crawlers whatever they call themselves, send nothing, so this is the better
+count of visitors; the per-request `page` count includes them. It is not
+tamper-proof: a program can send the same message a page does, so a second
+hash of the address alone is kept with each visit, and many "visitors" behind
+one address shows up as that. It holds the
 page, the same daily hash, and where the visitor came from as one fixed word
-(`classifySource` in `src/lib.ts`: direct, linkedin, bluesky, search, council
-and so on). Only the other site's host name ever leaves the browser, never the
-address of the page the visitor was on, and it is stored only when it is a
-council's site or one there is no word for. A link we share ourselves can end
+(`classifySource` in `src/lib.ts`: direct, linkedin, bluesky, search, email,
+gov-au and so on). Only the other site's host name ever leaves the browser,
+never the address of the page the visitor was on. It is stored only when it is
+a government site or one there is no word for, and then only the
+organisation's part of it (`storedHost`): no machine or intranet names. A link we share ourselves can end
 in `?via=<tag>` (letters, digits and hyphens), which is stored with the count:
 apps such as LinkedIn's usually hide where a visitor came from.
 

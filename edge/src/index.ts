@@ -15,7 +15,7 @@ import {
   type Feed, type Post, STATES, STATE_NAMES, clampLimit, cleanPost, decodeCursor,
   didDocument, encodeCursor, feedIdFromUri, feedUri, renderOpml, renderRss, wantsFeedPage, renderFeedPage, renderManifest, PAGE_CSS,
   classifyClient, hashId, viewerDid, cacheKey, buildAreas, type BlueskyOption,
-  feedPath, pagePath, type Parts, NOT_COVERED, THEME_JS, pageHeader, renderNotFound, parseFollow, parseVisit, classifySource,
+  feedPath, pagePath, type Parts, NOT_COVERED, THEME_JS, pageHeader, renderNotFound, parseFollow, parseVisit, classifySource, storedHost, viaTag, countable,
 } from "./lib";
 import { legacyRedirect } from "./lib";
 import { ICON_180_PNG, ICON_192_PNG, ICON_512_PNG } from "./icons";
@@ -101,7 +101,7 @@ export default {
       if (path === "/edge/follow") {
         // Only our own pages send these; the answer is the same either way.
         if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: { allow: "POST" } });
-        if (req.headers.get("origin") === url.origin && Number(req.headers.get("content-length") || 0) <= 200) {
+        if (countable(req.headers, url.origin)) {
           const f = parseFollow((await req.text()).slice(0, 200));
           if (f) ctx.waitUntil(recordUsage(req, new URL(f.feed, url), env, "follow", f.step));
         }
@@ -110,15 +110,13 @@ export default {
       if (path === "/edge/visit") {
         // Sent once by a page's own script when it is opened; same rules as above.
         if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: { allow: "POST" } });
-        if (req.headers.get("origin") === url.origin && Number(req.headers.get("content-length") || 0) <= 200) {
+        if (countable(req.headers, url.origin)) {
           const v = parseVisit((await req.text()).slice(0, 200));
           if (v) {
             const feed = feedPath(v.page);
             const at = new URL(feed ?? (v.page === "/" ? "/" : "/other"), url);
             const source = classifySource(v.host, [env.PUBLIC_HOST, env.FEED_HOST]);
-            // The other site's name is kept only where it tells us something a word doesn't.
-            const host = source === "other" || source === "council" ? v.host : "";
-            ctx.waitUntil(recordUsage(req, at, env, "visit", source, host, v.via));
+            ctx.waitUntil(recordUsage(req, at, env, "visit", source, storedHost(v.host, source), v.via));
           }
         }
         return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
@@ -144,7 +142,7 @@ export default {
         // keep giving RSS to feed readers.
         if (page && pagePath(path) !== path) {
           return new Response(null, { status: 302, headers: {
-            location: `https://${env.PUBLIC_HOST}${pagePath(path)}`, "cache-control": "no-store", vary: "Sec-Fetch-Dest, Sec-Fetch-Mode" } });
+            location: `https://${env.PUBLIC_HOST}${pagePath(path)}${viaTag(url.search) ? `?via=${viaTag(url.search)}` : ""}`, "cache-control": "no-store", vary: "Sec-Fetch-Dest, Sec-Fetch-Mode" } });
         }
         ctx.waitUntil(recordUsage(req, url, env, page ? "page" : "rss"));
         const res = await cached(url, ctx, page, () => rss(url, env, page));
@@ -350,19 +348,21 @@ async function cached(url: URL, ctx: ExecutionContext, page: boolean, make: () =
 // One Analytics Engine data point per feed or RSS request, written after the
 // response so it never slows or breaks one. Recorded before the cache, so cached
 // answers are counted too. Fields (query with the Analytics Engine SQL API):
-//   index1  kind (prefixed "test-" for our own checks, see below): feed (Bluesky), rss (reader), page (browser view of a feed),
+//   index1  kind (prefixed "test-" for our own checks and "bot-" for crawlers and indexers, see below): feed (Bluesky), rss (reader), page (browser view of a feed),
 //           follow (a way to follow opened or used on an area page),
 //           visit (a page told us it was opened: sent by the page's script, so it leaves out programs that only fetch)
 //   blob1   which feed: a feed id, or an /rss/... path; "unknown" for anything else
 //   blob2   client class (classifyClient): bsky-appview, reader:feedly, bot, ...
-//   blob3   viewer id: for Bluesky, a keyed hash of the signed-in account, stable
-//           over time; for RSS, a keyed hash of address + user agent + UTC day,
-//           so it counts distinct visitors per day but cannot follow anyone
+//   blob3   viewer id: for Bluesky, a keyed hash of the signed-in account + UTC
+//           day; for everything else, a keyed hash of address + user agent +
+//           UTC day. It counts distinct people per day but cannot follow anyone
 //           across days. Empty when there is nothing to hash.
 //   blob4   "1" for the first page of a feed (an open), "0" for a scroll; for follow, the step (FOLLOW_STEPS);
 //           for visit, where the visitor came from (classifySource)
-//   blob5   visit only: the other site's host name, when it is a council's or one we have no word for
+//   blob5   visit only: the organisation's part of the other site's name (storedHost), when it is
+//           a government site or one we have no word for
 //   blob6   visit only: the ?via= tag on a link we shared
+//   blob7   visit only: a keyed hash of address + UTC day, to count addresses behind visitors
 //   double1 subscriber count the reader reports, e.g. Feedly's "12 subscribers"
 
 async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss" | "page" | "follow" | "visit", step = "", host = "", via = ""): Promise<void> {
@@ -371,7 +371,7 @@ async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss
     const ua = req.headers.get("user-agent");
     const { client, subscribers } = classifyClient(ua);
     const key = env.INGEST_TOKEN ? `usage:${env.INGEST_TOKEN}` : "";
-    let target = "unknown", viewer = "", first = "1";
+    let target = "unknown", viewer = "", first = "1", addr = "";
     // Every viewer hash includes the UTC day, so a person can be counted
     // within a day but never followed from one day to the next.
     const day = new Date().toISOString().slice(0, 10);
@@ -387,11 +387,16 @@ async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss
       else if (kind === "visit" && path === "/") target = "/";
       const ip = req.headers.get("cf-connecting-ip") || "";
       if (ip && key) viewer = await hashId(key, `rss|${day}|${ip}|${ua || ""}`);
+      // The address alone, for visits: many "visitors" behind one address in
+      // a day is how one machine posing as a crowd shows up.
+      if (ip && key && kind === "visit") addr = await hashId(key, `addr|${day}|${ip}`);
     }
-    // Analytics Engine thins the rows of a busy index, and our own checks are
-    // the only bursts there are. They get an index of their own so that a
-    // test run cannot cost a real visitor's row.
-    env.USAGE.writeDataPoint({ indexes: [client === "test" ? `test-${kind}` : kind], blobs: [target, client, viewer, step || first, host, via], doubles: [subscribers] });
+    // Analytics Engine thins the rows of a busy index. Our own checks, and
+    // crawlers and indexers (which come in bursts and were seen thinning the
+    // feed index), each get an index of their own so they cannot cost a real
+    // reader's row. A program posing as a browser still shares the real index.
+    const index = client === "test" ? `test-${kind}` : client === "bot" || client === "indexer" ? `bot-${kind}` : kind;
+    env.USAGE.writeDataPoint({ indexes: [index], blobs: [target, client, viewer, step || first, host, via, addr], doubles: [subscribers] });
   } catch (e: any) {
     console.error("usage", e?.stack || e);
   }
