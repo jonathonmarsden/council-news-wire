@@ -98,7 +98,7 @@ export function feedPath(path: string): string | null {
 
 // Part of the cache key for pages. Raise it when a page's markup changes, so a
 // deploy shows at once instead of when the last copies expire.
-const PAGE_VERSION = "8";
+const PAGE_VERSION = "9";
 
 /** The edge cache key for a request: the path plus only the parameters that
  *  change the answer. Anything else in the query string is dropped, so adding
@@ -376,6 +376,7 @@ try{var A=JSON.parse(localStorage.getItem("cnw-areas")||"[]"),me={p:location.pat
 A=[me].concat(A.filter(function(x){return x&&x.p!==me.p&&x.n!==me.n})).slice(0,4);localStorage.setItem("cnw-areas",JSON.stringify(A))}catch(e){}
 if(navigator.share)d.querySelectorAll(".send").forEach(function(s){s.addEventListener("click",function(e){e.preventDefault();navigator.share({title:d.title,url:d.querySelector("link[rel=canonical]").href}).catch(function(){})})});
 var told={};function tell(w){if(told[w])return;told[w]=1;try{navigator.sendBeacon("/edge/follow",d.body.getAttribute("data-feed")+" "+w)}catch(e){}}
+try{var rh="";try{rh=new URL(d.referrer).hostname}catch(e){}var vq=/[?&]via=([a-z0-9-]{1,20})(&|$)/.exec(location.search);navigator.sendBeacon("/edge/visit",location.pathname+" "+(rh||"-")+" "+(vq?vq[1]:"-"))}catch(e){}
 d.querySelectorAll("[data-way]").forEach(function(w){w.addEventListener("toggle",function(){if(w.open)tell(w.getAttribute("data-way"))})});
 d.querySelectorAll("[data-do]").forEach(function(x){x.addEventListener("click",function(){tell(x.getAttribute("data-do"))})});
 d.querySelectorAll(".copy").forEach(function(c){c.onclick=function(){var b=this,i=b.parentNode.querySelector("input");(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(function(){b.textContent="Copied"},function(){i.select();d.execCommand("copy");b.textContent="Copied"})}});
@@ -539,6 +540,35 @@ ${regions.length ? `<div class="part after">Want neighbouring councils too? Choo
 <script>${FEED_PAGE_JS}</script>
 </body></html>
 `;
+}
+
+// ---- Visits ----------------------------------------------------------------
+// A page tells us once that it was opened, from its own script, with the site
+// the visitor came from. Two things follow. Programs that fetch pages without
+// running them (most crawlers, whatever they call themselves) are not counted
+// as visitors. And we can see which places send people: only the other site's
+// host name is sent, never the address of the page they were on.
+
+/** Where a visit came from, as a short fixed word. */
+export function classifySource(host: string, ownHosts: readonly string[]): string {
+  const h = host.toLowerCase().replace(/^www\./, "");
+  if (!h) return "direct";
+  if (ownHosts.some((o) => h === o.replace(/^www\./, ""))) return "self";
+  if (/(^|\.)linkedin\.com$|^lnkd\.in$/.test(h)) return "linkedin";
+  if (/(^|\.)bsky\.(app|social)$/.test(h)) return "bluesky";
+  if (/(^|\.)(facebook|instagram|threads)\.(com|net)$|(^|\.)fb\.(com|me)$/.test(h)) return "meta";
+  if (/(^|\.)(google|bing|duckduckgo|yahoo|ecosia|startpage|brave)\.[a-z.]{2,6}$/.test(h)) return "search";
+  if (/\.gov\.au$/.test(h)) return "council";
+  return "other";
+}
+
+/** Read what a page sends to /edge/visit: "<its path> <host it was reached from, or -> <via tag, or ->".
+ *  The via tag is the ?via= on a link we shared ourselves, for places that hide
+ *  where a visitor came from (apps mostly do). */
+export function parseVisit(body: string): { page: string; host: string; via: string } | null {
+  const m = /^(\/[a-z0-9/-]{0,80}) (-|[a-z0-9.-]{1,80}) (-|[a-z0-9-]{1,20})$/.exec(body);
+  if (!m) return null;
+  return { page: m[1].replace(/\/+$/, "") || "/", host: m[2] === "-" ? "" : m[2], via: m[3] === "-" ? "" : m[3] };
 }
 
 // ---- Usage counts ----------------------------------------------------------

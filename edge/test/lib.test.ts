@@ -6,7 +6,7 @@ import {
   cleanPost, decodeCursor, didDocument, encodeCursor, feedIdFromUri, itemDate, renderOpml, renderRss, xmlEscape,
   type Post, wantsFeedPage, renderFeedPage, renderManifest, bskyWebUrl, shortName,
   classifyClient, viewerDid, hashId, cacheKey, legacyRedirect, buildAreas,
-  pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED, parseFollow, FOLLOW_STEPS,
+  pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED, parseFollow, FOLLOW_STEPS, parseVisit, classifySource,
 } from "../src/lib.ts";
 
 const DID = "did:plc:publisher";
@@ -348,4 +348,35 @@ test("feed items carry the relay time, newest first and never equal", () => {
   const dates = [...xml.matchAll(/<pubDate>(.*?)<\/pubDate>/g)].map((m) => Date.parse(m[1]));
   assert.deepEqual(dates, [Date.parse("2026-11-05T03:00:00Z"), Date.parse("2026-11-05T02:00:00Z")]);
   assert.ok(dates[0] > dates[1]);
+});
+
+test("a page's visit message is read strictly and anything else is dropped", () => {
+  assert.deepEqual(parseVisit("/council/brisbane www.linkedin.com -"), { page: "/council/brisbane", host: "www.linkedin.com", via: "" });
+  assert.deepEqual(parseVisit("/ - newsletter-dec"), { page: "/", host: "", via: "newsletter-dec" });
+  assert.deepEqual(parseVisit("/vic/ - -"), { page: "/vic", host: "", via: "" });
+  for (const bad of ["", "/vic", "/vic - - -", "vic - -", "/vic https://x.com/a?b -", "/vic x.com <script>", "/VIC - -", `/${"a".repeat(90)} - -`]) {
+    assert.equal(parseVisit(bad), null, bad);
+  }
+});
+
+test("where a visit came from becomes one fixed word", () => {
+  const own = ["councilnewswire.au", "lgnews.example.com"];
+  assert.equal(classifySource("", own), "direct");
+  assert.equal(classifySource("www.councilnewswire.au", own), "self");
+  assert.equal(classifySource("lgnews.example.com", own), "self");
+  assert.equal(classifySource("www.linkedin.com", own), "linkedin");
+  assert.equal(classifySource("lnkd.in", own), "linkedin");
+  assert.equal(classifySource("go.bsky.app", own), "bluesky");
+  assert.equal(classifySource("l.facebook.com", own), "meta");
+  assert.equal(classifySource("www.google.com.au", own), "search");
+  assert.equal(classifySource("duckduckgo.com", own), "search");
+  assert.equal(classifySource("www.brisbane.qld.gov.au", own), "council");
+  assert.equal(classifySource("notlinkedin.com", own), "other");
+  assert.equal(classifySource("example.org", own), "other");
+});
+
+test("area pages report one visit, with only the referring host", () => {
+  const html = renderFeedPage({ title: "Brisbane City Council news", link: "https://example.com", description: "d", selfUrl: "https://councilnewswire.au/rss/council/brisbane.xml" }, [], "https://councilnewswire.au");
+  assert.match(html, /sendBeacon\("\/edge\/visit"/);
+  assert.match(html, /new URL\(d\.referrer\)\.hostname/);
 });

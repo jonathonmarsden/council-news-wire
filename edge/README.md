@@ -43,6 +43,7 @@ everything else to the same path on `councilnewswire.au` (see
 | `/ingest` | Where the bot sends new stories (bearer token) |
 | `/edge/health` | Row count and newest story, for monitoring |
 | `/edge/follow` | Takes the anonymous follow counts area pages send |
+| `/edge/visit` | Takes the one anonymous visit count a page sends when it is opened |
 
 ## Usage counts
 
@@ -74,6 +75,18 @@ Bluesky, Teams or Slack, feed reader) or uses a button in it, so we can see
 which ways people choose and where they stop. It holds the feed, the step
 (`FOLLOW_STEPS` in `src/lib.ts`) and the same daily hash, at most once per step
 each time the page is opened. It can't tell whether someone finished on another service.
+
+Each page also sends one count when it is opened, from its own script
+(`/edge/visit`). Programs that fetch pages without running them, which is most
+crawlers whatever they call themselves, send nothing, so this is the count of
+visitors to trust; the per-request `page` count includes them. It holds the
+page, the same daily hash, and where the visitor came from as one fixed word
+(`classifySource` in `src/lib.ts`: direct, linkedin, bluesky, search, council
+and so on). Only the other site's host name ever leaves the browser, never the
+address of the page the visitor was on, and it is stored only when it is a
+council's site or one there is no word for. A link we share ourselves can end
+in `?via=<tag>` (letters, digits and hyphens), which is stored with the count:
+apps such as LinkedIn's usually hide where a visitor came from.
 
 ## Data
 

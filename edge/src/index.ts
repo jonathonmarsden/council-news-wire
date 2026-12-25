@@ -15,7 +15,7 @@ import {
   type Feed, type Post, STATES, STATE_NAMES, clampLimit, cleanPost, decodeCursor,
   didDocument, encodeCursor, feedIdFromUri, feedUri, renderOpml, renderRss, wantsFeedPage, renderFeedPage, renderManifest, PAGE_CSS,
   classifyClient, hashId, viewerDid, cacheKey, buildAreas, type BlueskyOption,
-  feedPath, pagePath, type Parts, NOT_COVERED, THEME_JS, pageHeader, renderNotFound, parseFollow,
+  feedPath, pagePath, type Parts, NOT_COVERED, THEME_JS, pageHeader, renderNotFound, parseFollow, parseVisit, classifySource,
 } from "./lib";
 import { legacyRedirect } from "./lib";
 import { ICON_180_PNG, ICON_192_PNG, ICON_512_PNG } from "./icons";
@@ -104,6 +104,22 @@ export default {
         if (req.headers.get("origin") === url.origin && Number(req.headers.get("content-length") || 0) <= 200) {
           const f = parseFollow((await req.text()).slice(0, 200));
           if (f) ctx.waitUntil(recordUsage(req, new URL(f.feed, url), env, "follow", f.step));
+        }
+        return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+      }
+      if (path === "/edge/visit") {
+        // Sent once by a page's own script when it is opened; same rules as above.
+        if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: { allow: "POST" } });
+        if (req.headers.get("origin") === url.origin && Number(req.headers.get("content-length") || 0) <= 200) {
+          const v = parseVisit((await req.text()).slice(0, 200));
+          if (v) {
+            const feed = feedPath(v.page);
+            const at = new URL(feed ?? (v.page === "/" ? "/" : "/other"), url);
+            const source = classifySource(v.host, [env.PUBLIC_HOST, env.FEED_HOST]);
+            // The other site's name is kept only where it tells us something a word doesn't.
+            const host = source === "other" || source === "council" ? v.host : "";
+            ctx.waitUntil(recordUsage(req, at, env, "visit", source, host, v.via));
+          }
         }
         return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
       }
@@ -335,17 +351,21 @@ async function cached(url: URL, ctx: ExecutionContext, page: boolean, make: () =
 // response so it never slows or breaks one. Recorded before the cache, so cached
 // answers are counted too. Fields (query with the Analytics Engine SQL API):
 //   index1  kind (prefixed "test-" for our own checks, see below): feed (Bluesky), rss (reader), page (browser view of a feed),
-//           follow (a way to follow opened or used on an area page)
+//           follow (a way to follow opened or used on an area page),
+//           visit (a page told us it was opened: sent by the page's script, so it leaves out programs that only fetch)
 //   blob1   which feed: a feed id, or an /rss/... path; "unknown" for anything else
 //   blob2   client class (classifyClient): bsky-appview, reader:feedly, bot, ...
 //   blob3   viewer id: for Bluesky, a keyed hash of the signed-in account, stable
 //           over time; for RSS, a keyed hash of address + user agent + UTC day,
 //           so it counts distinct visitors per day but cannot follow anyone
 //           across days. Empty when there is nothing to hash.
-//   blob4   "1" for the first page of a feed (an open), "0" for a scroll; for follow, the step (FOLLOW_STEPS)
+//   blob4   "1" for the first page of a feed (an open), "0" for a scroll; for follow, the step (FOLLOW_STEPS);
+//           for visit, where the visitor came from (classifySource)
+//   blob5   visit only: the other site's host name, when it is a council's or one we have no word for
+//   blob6   visit only: the ?via= tag on a link we shared
 //   double1 subscriber count the reader reports, e.g. Feedly's "12 subscribers"
 
-async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss" | "page" | "follow", step = ""): Promise<void> {
+async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss" | "page" | "follow" | "visit", step = "", host = "", via = ""): Promise<void> {
   if (!env.USAGE) return;
   try {
     const ua = req.headers.get("user-agent");
@@ -362,15 +382,16 @@ async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss
       if (did && key) viewer = await hashId(key, `did|${day}|${did}`);
       first = url.searchParams.get("cursor") ? "0" : "1";
     } else {
-      const path = url.pathname.replace(/\/+$/, "") || "/rss";
+      const path = url.pathname.replace(/\/+$/, "") || (kind === "visit" ? "/" : "/rss");
       if (path === "/rss" || path === "/rss/feeds.opml" || resolveChannel(path, `https://${env.PUBLIC_HOST}`)) target = path;
+      else if (kind === "visit" && path === "/") target = "/";
       const ip = req.headers.get("cf-connecting-ip") || "";
       if (ip && key) viewer = await hashId(key, `rss|${day}|${ip}|${ua || ""}`);
     }
     // Analytics Engine thins the rows of a busy index, and our own checks are
     // the only bursts there are. They get an index of their own so that a
     // test run cannot cost a real visitor's row.
-    env.USAGE.writeDataPoint({ indexes: [client === "test" ? `test-${kind}` : kind], blobs: [target, client, viewer, step || first], doubles: [subscribers] });
+    env.USAGE.writeDataPoint({ indexes: [client === "test" ? `test-${kind}` : kind], blobs: [target, client, viewer, step || first, host, via], doubles: [subscribers] });
   } catch (e: any) {
     console.error("usage", e?.stack || e);
   }
