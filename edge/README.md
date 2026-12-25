@@ -63,6 +63,11 @@ a known reader such as Feedly, or for a program we don't know yet (never a
 browser) the first word it gives itself, so we can tell which services fetch
 the feeds. Analytics Engine keeps data for three months.
 
+Each day's totals are kept after that: how many people, by page, feed, way of
+following and the site they came from. No hashes are kept with them, and a
+page, feed or site is named only when at least three people are behind its
+number; smaller groups are added together unnamed.
+
 (Until 10 Nov 2026 the Bluesky hash had no day in it, which made it a lasting
 pseudonymous ID. Those points expire by Feb 2027.)
 
