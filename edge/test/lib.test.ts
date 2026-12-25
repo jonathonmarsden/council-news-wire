@@ -6,7 +6,7 @@ import {
   cleanPost, decodeCursor, didDocument, encodeCursor, feedIdFromUri, itemDate, renderOpml, renderRss, xmlEscape,
   type Post, wantsFeedPage, renderFeedPage, renderManifest, bskyWebUrl, shortName,
   classifyClient, viewerDid, hashId, cacheKey, legacyRedirect, buildAreas,
-  pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED, parseFollow, FOLLOW_STEPS,
+  pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED, parseFollow, FOLLOW_STEPS, parseVisit, classifySource, storedHost, countable, viaTag, STATES, canonicalFeedPath,
 } from "../src/lib.ts";
 
 const DID = "did:plc:publisher";
@@ -348,4 +348,94 @@ test("feed items carry the relay time, newest first and never equal", () => {
   const dates = [...xml.matchAll(/<pubDate>(.*?)<\/pubDate>/g)].map((m) => Date.parse(m[1]));
   assert.deepEqual(dates, [Date.parse("2026-11-05T03:00:00Z"), Date.parse("2026-11-05T02:00:00Z")]);
   assert.ok(dates[0] > dates[1]);
+});
+
+test("a page's visit message is read strictly; a host or tag we can't read is dropped, not the visit", () => {
+  assert.deepEqual(parseVisit("/council/brisbane www.linkedin.com -"), { page: "/council/brisbane", host: "www.linkedin.com", via: "" });
+  assert.deepEqual(parseVisit("/ - newsletter-dec"), { page: "/", host: "", via: "newsletter-dec" });
+  assert.deepEqual(parseVisit("/vic/ - -"), { page: "/vic", host: "", via: "" });
+  assert.deepEqual(parseVisit("/vic www.linkedin.com. -"), { page: "/vic", host: "www.linkedin.com", via: "" });
+  assert.deepEqual(parseVisit("/vic [2001:db8::1] <script>"), { page: "/vic", host: "", via: "" });
+  assert.deepEqual(parseVisit("/vic my_host.example UPPER"), { page: "/vic", host: "", via: "" });
+  assert.deepEqual(parseVisit("/council/%62risbane - -"), { page: "/council/brisbane", host: "", via: "" });
+  for (const bad of ["", "/vic", "/vic - - -", "vic - -", "/vic  -", "/v ic - -", "/%zz - -", "/%3Cscript%3E - -", `/${"a".repeat(130)} - -`]) {
+    assert.equal(parseVisit(bad), null, bad);
+  }
+});
+
+test("every council, region and state page can report a visit", () => {
+  const paths = [...Object.keys((data as any).councils).map((id) => `/council/${id}`), ...STATES.map((s) => `/${s}`)];
+  assert.ok(paths.length > 500);
+  for (const p of paths) {
+    const v = parseVisit(`${p} - -`);
+    assert.ok(v, p);
+    assert.equal(v!.page, p);
+    assert.ok(feedPath(v!.page), p);
+  }
+});
+
+test("where a visit came from becomes one fixed word", () => {
+  const own = ["councilnewswire.au", "lgnews.example.com"];
+  const want: Record<string, string> = {
+    "": "direct", "www.councilnewswire.au": "self", "lgnews.example.com": "self",
+    "www.linkedin.com": "linkedin", "www.linkedin.com.": "linkedin", "lnkd.in": "linkedin", "com.linkedin.android": "linkedin",
+    "go.bsky.app": "bluesky", "l.facebook.com": "meta", "com.facebook.katana": "meta",
+    "www.google.com.au": "search", "google.com": "search", "duckduckgo.com": "search", "search.brave.com": "search",
+    "com.google.android.googlequicksearchbox": "search",
+    "mail.google.com": "email", "com.google.android.gm": "email", "outlook.office.com": "email",
+    "docs.google.com": "other", "google.evil": "other", "evilgoogle.xyz": "other", "google.com.au.evil.co": "other",
+    "linkedin.com.evil.example": "other", "notlinkedin.com": "other", "example.org": "other",
+    "www.brisbane.qld.gov.au": "gov-au", "www.health.gov.au": "gov-au",
+  };
+  for (const [host, word] of Object.entries(want)) assert.equal(classifySource(host, own), word, host);
+});
+
+test("only an organisation's public name is kept from a referring site, and only when a word won't do", () => {
+  assert.equal(storedHost("www.linkedin.com", "linkedin"), "");
+  assert.equal(storedHost("intranet.smallshire.nsw.gov.au", "gov-au"), "smallshire.nsw.gov.au");
+  assert.equal(storedHost("www.brisbane.qld.gov.au", "gov-au"), "brisbane.qld.gov.au");
+  assert.equal(storedHost("staff.news.example.com.au", "other"), "example.com.au");
+  assert.equal(storedHost("blog.example.org", "other"), "example.org");
+  assert.equal(storedHost("com.example.reader.beta", "other"), "com.example.reader");
+  for (const inside of ["intranet", "10.0.0.5", "192.168.1.20", "sharepoint.corp", "printer.local", "wiki.internal", "localhost"]) {
+    assert.equal(storedHost(inside, "other"), "", inside);
+  }
+});
+
+test("a count is read only from our own pages, small, and with its length stated", () => {
+  const h = (o: Record<string, string>) => ({ get: (k: string) => o[k] ?? null });
+  const ours = "https://councilnewswire.au";
+  assert.equal(countable(h({ origin: ours, "content-length": "30", "sec-fetch-site": "same-origin" }), ours), true);
+  assert.equal(countable(h({ origin: ours, "content-length": "30" }), ours), true);
+  assert.equal(countable(h({ origin: ours }), ours), false);
+  assert.equal(countable(h({ origin: ours, "content-length": "5000" }), ours), false);
+  assert.equal(countable(h({ origin: "https://evil.example", "content-length": "30" }), ours), false);
+  assert.equal(countable(h({ origin: ours, "content-length": "30", "sec-fetch-site": "cross-site" }), ours), false);
+});
+
+test("a shared link's tag survives the move from a feed address to its page", () => {
+  assert.equal(viaTag("?via=li-launch"), "li-launch");
+  assert.equal(viaTag("?x=1&via=dec&y=2"), "dec");
+  assert.equal(viaTag("?via=Bad_Tag"), "");
+  assert.equal(viaTag(""), "");
+});
+
+test("area pages report one visit, with only the referring host", () => {
+  const html = renderFeedPage({ title: "Brisbane City Council news", link: "https://example.com", description: "d", selfUrl: "https://councilnewswire.au/rss/council/brisbane.xml" }, [], "https://councilnewswire.au");
+  assert.equal(html.split('sendBeacon("/edge/visit"').length - 1, 1);
+  assert.match(html, /new URL\(d\.referrer\)\.hostname/);
+  assert.ok(!/d\.referrer(?!\)\.hostname)/.test(html), "the full referring address must never be read into the message");
+  const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((js) => js.includes("/edge/visit"));
+  assert.ok(script);
+  assert.doesNotThrow(() => new Function(script!), "the page script must still parse");
+});
+
+test("a council feed has one address however it is spelled", () => {
+  const one = "/rss/council/brisbane.xml";
+  for (const p of [one, "/rss/council/%62risbane.xml", "/rss/council/%62%72isbane.xml"]) assert.equal(canonicalFeedPath(p), one, p);
+  assert.equal(canonicalFeedPath("/rss/council/norwood-payneham-&-st-peters.xml"), canonicalFeedPath("/rss/council/norwood-payneham-%26-st-peters.xml"));
+  assert.equal(canonicalFeedPath("/rss/state/nsw.xml"), "/rss/state/nsw.xml");
+  assert.equal(canonicalFeedPath("/rss/council/%zz.xml"), "/rss/council/%zz.xml");
+  const key = (p: string) => cacheKey(new URL(`https://h${p}`), false);
+  assert.equal(key("/rss/council/%62risbane.xml"), key(one));
 });

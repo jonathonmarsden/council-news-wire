@@ -98,13 +98,22 @@ export function feedPath(path: string): string | null {
 
 // Part of the cache key for pages. Raise it when a page's markup changes, so a
 // deploy shows at once instead of when the last copies expire.
-const PAGE_VERSION = "8";
+const PAGE_VERSION = "9";
+
+/** One spelling for a council feed's address. A council id can be written
+ *  with percent-codes in endless ways (/rss/council/%62risbane.xml); counted
+ *  or cached as written, each would be a feed and a cache entry of its own. */
+export function canonicalFeedPath(path: string): string {
+  const m = /^\/rss\/council\/([^/]{1,360})\.xml$/.exec(path);
+  if (!m) return path;
+  try { return `/rss/council/${encodeURIComponent(decodeURIComponent(m[1]))}.xml`; } catch { return path; }
+}
 
 /** The edge cache key for a request: the path plus only the parameters that
  *  change the answer. Anything else in the query string is dropped, so adding
  *  made-up parameters cannot skip the cache and force a database read. */
 export function cacheKey(url: URL, page: boolean): string {
-  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const path = canonicalFeedPath(url.pathname.replace(/\/+$/, "") || "/");
   const keep = new URLSearchParams();
   if (path === "/xrpc/app.bsky.feed.getFeedSkeleton") {
     const feed = url.searchParams.get("feed");
@@ -376,6 +385,7 @@ try{var A=JSON.parse(localStorage.getItem("cnw-areas")||"[]"),me={p:location.pat
 A=[me].concat(A.filter(function(x){return x&&x.p!==me.p&&x.n!==me.n})).slice(0,4);localStorage.setItem("cnw-areas",JSON.stringify(A))}catch(e){}
 if(navigator.share)d.querySelectorAll(".send").forEach(function(s){s.addEventListener("click",function(e){e.preventDefault();navigator.share({title:d.title,url:d.querySelector("link[rel=canonical]").href}).catch(function(){})})});
 var told={};function tell(w){if(told[w])return;told[w]=1;try{navigator.sendBeacon("/edge/follow",d.body.getAttribute("data-feed")+" "+w)}catch(e){}}
+try{var rh="";try{rh=new URL(d.referrer).hostname}catch(e){}var vq=/[?&]via=([a-z0-9-]{1,20})(&|$)/.exec(location.search);navigator.sendBeacon("/edge/visit",location.pathname+" "+(rh||"-")+" "+(vq?vq[1]:"-"))}catch(e){}
 d.querySelectorAll("[data-way]").forEach(function(w){w.addEventListener("toggle",function(){if(w.open)tell(w.getAttribute("data-way"))})});
 d.querySelectorAll("[data-do]").forEach(function(x){x.addEventListener("click",function(){tell(x.getAttribute("data-do"))})});
 d.querySelectorAll(".copy").forEach(function(c){c.onclick=function(){var b=this,i=b.parentNode.querySelector("input");(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(function(){b.textContent="Copied"},function(){i.select();d.execCommand("copy");b.textContent="Copied"})}});
@@ -539,6 +549,81 @@ ${regions.length ? `<div class="part after">Want neighbouring councils too? Choo
 <script>${FEED_PAGE_JS}</script>
 </body></html>
 `;
+}
+
+// ---- Visits ----------------------------------------------------------------
+// A page tells us once that it was opened, from its own script, with the site
+// the visitor came from. Two things follow. Programs that fetch pages without
+// running them (most crawlers, whatever they call themselves) are not counted
+// as visitors. And we can see which places send people: only the other site's
+// host name is sent, never the address of the page they were on.
+
+/** Where a visit came from, as a short fixed word. Takes a host name, or the
+ *  reversed app name Android sends when a link is opened from inside an app
+ *  (com.linkedin.android). */
+export function classifySource(host: string, ownHosts: readonly string[]): string {
+  const h = host.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+  if (!h) return "direct";
+  if (ownHosts.some((o) => h === o.replace(/^www\./, ""))) return "self";
+  if (/(^|\.)linkedin\.com$|^lnkd\.in$|^com\.linkedin\./.test(h)) return "linkedin";
+  if (/(^|\.)bsky\.(app|social)$|^xyz\.blueskyweb\./.test(h)) return "bluesky";
+  if (/(^|\.)(facebook|instagram|threads)\.(com|net)$|(^|\.)fb\.(com|me)$|^com\.(facebook|instagram)\./.test(h)) return "meta";
+  if (/^(mail\.google\.com|mail\.yahoo\.com|outlook\.(live|office|office365)\.com|com\.google\.android\.gm|com\.microsoft\.office\.outlook)$/.test(h)) return "email";
+  // Only the search pages themselves: docs.google.com or a look-alike is not a search.
+  if (/^(search\.)?(google|bing|duckduckgo|yahoo|ecosia|startpage|brave)\.(com|org|com\.[a-z]{2}|co\.[a-z]{2}|[a-z]{2})$|^com\.google\.android\.googlequicksearchbox$/.test(h)) return "search";
+  if (/\.gov\.au$/.test(h)) return "gov-au";
+  return "other";
+}
+
+/** The part of a referring site's name that is kept, or "" for none. Kept
+ *  only where a word doesn't say enough (a government site, or one we have no
+ *  word for), and never a name that only means something inside one
+ *  organisation: no bare machine names, addresses or intranet names, and only
+ *  the organisation's own part of a longer name (intranet.shire.nsw.gov.au
+ *  becomes shire.nsw.gov.au). */
+export function storedHost(host: string, source: string): string {
+  if (source !== "other" && source !== "gov-au") return "";
+  const h = host.toLowerCase().replace(/\.$/, "");
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h) || /^[0-9.]+$/.test(h)) return "";
+  if (/\.(local|localdomain|internal|intranet|lan|corp|home|localhost|test|invalid)$/.test(h)) return "";
+  const parts = h.split(".");
+  // An app's reversed name (com.example.reader): the app, not a site.
+  if (/^(com|org|net|io|app|au|xyz)$/.test(parts[0])) return parts.slice(0, 3).join(".");
+  if (/\.gov\.au$/.test(h)) return parts.slice(-4).join(".");
+  const twoPart = parts.length > 2 && parts[parts.length - 1].length === 2 && /^(com|net|org|gov|edu|co|ac|asn|id)$/.test(parts[parts.length - 2]);
+  return parts.slice(twoPart ? -3 : -2).join(".");
+}
+
+/** Read what a page sends to /edge/visit: "<its path> <host it was reached from, or -> <via tag, or ->".
+ *  The via tag is the ?via= on a link we shared ourselves, for places that hide
+ *  where a visitor came from (apps mostly do). A host or tag we can't read is
+ *  dropped; the visit still counts. */
+export function parseVisit(body: string): { page: string; host: string; via: string } | null {
+  const m = /^(\/[A-Za-z0-9/_%&.~-]{0,120}) (\S{1,120}) (\S{1,40})$/.exec(body);
+  if (!m) return null;
+  let page = m[1];
+  try { page = decodeURIComponent(page); } catch { return null; }
+  if (!/^\/[A-Za-z0-9/_&.~-]*$/.test(page)) return null;
+  const host = m[2] !== "-" && /^[a-z0-9.-]{1,80}$/.test(m[2]) ? m[2].replace(/\.$/, "") : "";
+  const via = m[3] !== "-" && /^[a-z0-9-]{1,20}$/.test(m[3]) ? m[3] : "";
+  return { page: page.replace(/\/+$/, "") || "/", host, via };
+}
+
+/** The ?via= tag on an address, if it is one we would store. */
+export function viaTag(search: string): string {
+  const m = /[?&]via=([a-z0-9-]{1,20})(&|$)/.exec(search);
+  return m ? m[1] : "";
+}
+
+/** Whether a count sent by one of our pages should be read: only from our own
+ *  origin, only small, and only with a stated length (so nothing is read that
+ *  wasn't measured first). A browser also says where the request came from;
+ *  when it does, it must be us. None of this stops a program that sets the
+ *  same headers by hand: it keeps other sites and accidents out. */
+export function countable(headers: { get(name: string): string | null }, origin: string): boolean {
+  const len = Number(headers.get("content-length"));
+  const site = headers.get("sec-fetch-site");
+  return headers.get("origin") === origin && len > 0 && len <= 200 && (site === null || site === "same-origin");
 }
 
 // ---- Usage counts ----------------------------------------------------------
