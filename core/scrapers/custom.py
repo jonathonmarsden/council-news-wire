@@ -9,7 +9,7 @@ from datetime import datetime
 from dateutil import parser as date_parser
 from urllib.parse import urlparse, parse_qs
 
-from .base import NewsArticle, BaseScraper
+from .base import NewsArticle, BaseScraper, element_text
 from .card import CardScraper
 from core.exceptions import ScrapeError
 
@@ -450,7 +450,7 @@ class AspNetScraper(CardScraper):
                     if date_elem:
                         date_obj = self.parse_date(date_elem.get_text(strip=True))
                     excerpt_elem = item.select_one(self.EXCERPT_SELECTOR)
-                    excerpt = excerpt_elem.get_text(strip=True) if excerpt_elem else None
+                    excerpt = element_text(excerpt_elem) if excerpt_elem else None
                     article = self.create_article(title, link, date_obj, excerpt)
                     articles.append(article)
             except Exception as e:
@@ -540,7 +540,7 @@ class LGASAScraper(BaseScraper):
             if not title_el or not link_el:
                 continue
 
-            title = title_el.get_text(strip=True)
+            title = element_text(title_el)
             redirect_href = link_el.get('href', '')
             if not redirect_href:
                 continue
@@ -556,7 +556,7 @@ class LGASAScraper(BaseScraper):
                 except Exception:
                     pass
 
-            excerpt = excerpt_el.get_text(strip=True)[:280] if excerpt_el else None
+            excerpt = element_text(excerpt_el)[:280] if excerpt_el else None
 
             articles.append(self.create_article(title, url, date_obj, excerpt))
 

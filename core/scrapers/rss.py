@@ -6,7 +6,7 @@ from typing import List, Optional, Dict, Sequence
 from urllib.parse import unquote
 from bs4 import BeautifulSoup
 
-from .base import BaseScraper, NewsArticle
+from .base import BaseScraper, NewsArticle, element_text
 from core.exceptions import ScrapeError
 
 class RSSScraper(BaseScraper):
@@ -79,7 +79,7 @@ class RSSScraper(BaseScraper):
                     content_soup = BeautifulSoup(content_text, 'html.parser')
                     # Try to find the first meaningful paragraph
                     for p in content_soup.find_all('p'):
-                        text = p.get_text(strip=True)
+                        text = element_text(p)
                         # Skip short lines or boilerplate
                         if len(text) > 30 and "appeared first on" not in text:
                             excerpt = text[:280]
@@ -101,7 +101,7 @@ class RSSScraper(BaseScraper):
                 desc_text = desc_elem.get_text(strip=True)
                 # Remove HTML tags from description
                 desc_soup = BeautifulSoup(desc_text, 'html.parser')
-                clean_desc = desc_soup.get_text(strip=True)
+                clean_desc = element_text(desc_soup)
                 
                 # Check for WordPress boilerplate
                 if "appeared first on" not in clean_desc:
