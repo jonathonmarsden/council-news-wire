@@ -6,7 +6,7 @@ import {
   cleanPost, decodeCursor, didDocument, encodeCursor, feedIdFromUri, itemDate, renderOpml, renderRss, xmlEscape,
   type Post, wantsFeedPage, renderFeedPage, renderManifest, bskyWebUrl, shortName,
   classifyClient, viewerDid, hashId, cacheKey, legacyRedirect, buildAreas,
-  pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED, parseFollow, FOLLOW_STEPS, parseVisit, classifySource, storedHost, countable, viaTag, STATES,
+  pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED, parseFollow, FOLLOW_STEPS, parseVisit, classifySource, storedHost, countable, viaTag, STATES, canonicalFeedPath,
 } from "../src/lib.ts";
 
 const DID = "did:plc:publisher";
@@ -428,4 +428,14 @@ test("area pages report one visit, with only the referring host", () => {
   const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((js) => js.includes("/edge/visit"));
   assert.ok(script);
   assert.doesNotThrow(() => new Function(script!), "the page script must still parse");
+});
+
+test("a council feed has one address however it is spelled", () => {
+  const one = "/rss/council/brisbane.xml";
+  for (const p of [one, "/rss/council/%62risbane.xml", "/rss/council/%62%72isbane.xml"]) assert.equal(canonicalFeedPath(p), one, p);
+  assert.equal(canonicalFeedPath("/rss/council/norwood-payneham-&-st-peters.xml"), canonicalFeedPath("/rss/council/norwood-payneham-%26-st-peters.xml"));
+  assert.equal(canonicalFeedPath("/rss/state/nsw.xml"), "/rss/state/nsw.xml");
+  assert.equal(canonicalFeedPath("/rss/council/%zz.xml"), "/rss/council/%zz.xml");
+  const key = (p: string) => cacheKey(new URL(`https://h${p}`), false);
+  assert.equal(key("/rss/council/%62risbane.xml"), key(one));
 });

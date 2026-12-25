@@ -100,11 +100,20 @@ export function feedPath(path: string): string | null {
 // deploy shows at once instead of when the last copies expire.
 const PAGE_VERSION = "9";
 
+/** One spelling for a council feed's address. A council id can be written
+ *  with percent-codes in endless ways (/rss/council/%62risbane.xml); counted
+ *  or cached as written, each would be a feed and a cache entry of its own. */
+export function canonicalFeedPath(path: string): string {
+  const m = /^\/rss\/council\/([^/]{1,360})\.xml$/.exec(path);
+  if (!m) return path;
+  try { return `/rss/council/${encodeURIComponent(decodeURIComponent(m[1]))}.xml`; } catch { return path; }
+}
+
 /** The edge cache key for a request: the path plus only the parameters that
  *  change the answer. Anything else in the query string is dropped, so adding
  *  made-up parameters cannot skip the cache and force a database read. */
 export function cacheKey(url: URL, page: boolean): string {
-  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const path = canonicalFeedPath(url.pathname.replace(/\/+$/, "") || "/");
   const keep = new URLSearchParams();
   if (path === "/xrpc/app.bsky.feed.getFeedSkeleton") {
     const feed = url.searchParams.get("feed");

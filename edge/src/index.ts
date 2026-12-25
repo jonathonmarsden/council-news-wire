@@ -15,7 +15,7 @@ import {
   type Feed, type Post, STATES, STATE_NAMES, clampLimit, cleanPost, decodeCursor,
   didDocument, encodeCursor, feedIdFromUri, feedUri, renderOpml, renderRss, wantsFeedPage, renderFeedPage, renderManifest, PAGE_CSS,
   classifyClient, hashId, viewerDid, cacheKey, buildAreas, type BlueskyOption,
-  feedPath, pagePath, type Parts, NOT_COVERED, THEME_JS, pageHeader, renderNotFound, parseFollow, parseVisit, classifySource, storedHost, viaTag, countable,
+  feedPath, pagePath, type Parts, NOT_COVERED, THEME_JS, pageHeader, renderNotFound, parseFollow, parseVisit, classifySource, storedHost, viaTag, countable, canonicalFeedPath,
 } from "./lib";
 import { legacyRedirect } from "./lib";
 import { ICON_180_PNG, ICON_192_PNG, ICON_512_PNG } from "./icons";
@@ -32,6 +32,7 @@ type Env = {
   PUBLISHER_DID: string; // DID of the account that publishes the feed records
   INGEST_TOKEN: string; // shared with the bot; secret
   USAGE?: AnalyticsEngineDataset; // anonymous usage counts (see recordUsage)
+  COUNT_LIMIT?: RateLimit; // per-address limit on the counts pages send (/edge/visit, /edge/follow)
 };
 
 const FEEDS: Feed[] = (data as any).feeds;
@@ -101,7 +102,7 @@ export default {
       if (path === "/edge/follow") {
         // Only our own pages send these; the answer is the same either way.
         if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: { allow: "POST" } });
-        if (countable(req.headers, url.origin)) {
+        if (countable(req.headers, url.origin) && await underLimit(req, env)) {
           const f = parseFollow((await req.text()).slice(0, 200));
           if (f) ctx.waitUntil(recordUsage(req, new URL(f.feed, url), env, "follow", f.step));
         }
@@ -110,11 +111,12 @@ export default {
       if (path === "/edge/visit") {
         // Sent once by a page's own script when it is opened; same rules as above.
         if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: { allow: "POST" } });
-        if (countable(req.headers, url.origin)) {
+        if (countable(req.headers, url.origin) && await underLimit(req, env)) {
           const v = parseVisit((await req.text()).slice(0, 200));
           if (v) {
             const feed = feedPath(v.page);
-            const at = new URL(feed ?? (v.page === "/" ? "/" : "/other"), url);
+            const home = v.page === "/" || v.page === "/index.html";
+            const at = new URL(feed ?? (home ? "/" : "/other"), url);
             const source = classifySource(v.host, [env.PUBLIC_HOST, env.FEED_HOST]);
             ctx.waitUntil(recordUsage(req, at, env, "visit", source, storedHost(v.host, source), v.via));
           }
@@ -365,6 +367,18 @@ async function cached(url: URL, ctx: ExecutionContext, page: boolean, make: () =
 //   blob7   visit only: a keyed hash of address + UTC day, to count addresses behind visitors
 //   double1 subscriber count the reader reports, e.g. Feedly's "12 subscribers"
 
+/** Whether this address may still send counts this minute. Past the limit the
+ *  count is dropped and the page is told nothing: it makes flooding the counts
+ *  slow from any one address, no more than that. Fails open. */
+async function underLimit(req: Request, env: Env): Promise<boolean> {
+  if (!env.COUNT_LIMIT) return true;
+  try {
+    return (await env.COUNT_LIMIT.limit({ key: req.headers.get("cf-connecting-ip") || "none" })).success;
+  } catch {
+    return true;
+  }
+}
+
 async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss" | "page" | "follow" | "visit", step = "", host = "", via = ""): Promise<void> {
   if (!env.USAGE) return;
   try {
@@ -382,7 +396,7 @@ async function recordUsage(req: Request, url: URL, env: Env, kind: "feed" | "rss
       if (did && key) viewer = await hashId(key, `did|${day}|${did}`);
       first = url.searchParams.get("cursor") ? "0" : "1";
     } else {
-      const path = url.pathname.replace(/\/+$/, "") || (kind === "visit" ? "/" : "/rss");
+      const path = canonicalFeedPath(url.pathname.replace(/\/+$/, "") || (kind === "visit" ? "/" : "/rss"));
       if (path === "/rss" || path === "/rss/feeds.opml" || resolveChannel(path, `https://${env.PUBLIC_HOST}`)) target = path;
       else if (kind === "visit" && path === "/") target = "/";
       const ip = req.headers.get("cf-connecting-ip") || "";

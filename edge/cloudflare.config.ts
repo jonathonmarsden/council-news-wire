@@ -36,6 +36,10 @@ export default defineConfig({
       INGEST_TOKEN: bindings.secret(),
       // Anonymous usage counts per feed (see recordUsage in src/index.ts).
       USAGE: bindings.analyticsEngineDataset({ name: "council_news_edge_usage" }),
+      // At most 30 counts a minute from one address to /edge/visit and
+      // /edge/follow. A person sends one per page opened and one per follow
+      // step; past the limit the extra counts are dropped silently.
+      COUNT_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 30, period: 60 } }),
     },
     triggers: [
       feed("/.well-known/did.json"),

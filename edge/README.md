@@ -80,7 +80,8 @@ Each page also sends one count when it is opened, from its own script
 (`/edge/visit`). Programs that fetch pages without running them, which is most
 crawlers whatever they call themselves, send nothing, so this is the better
 count of visitors; the per-request `page` count includes them. It is not
-tamper-proof: a program can send the same message a page does, so a second
+tamper-proof: a program can send the same message a page does. One address
+may send at most 30 counts a minute (`COUNT_LIMIT`), and a second
 hash of the address alone is kept with each visit, and many "visitors" behind
 one address shows up as that. It holds the
 page, the same daily hash, and where the visitor came from as one fixed word
