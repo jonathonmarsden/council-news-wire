@@ -401,6 +401,19 @@ class BaseScraper(ABC):
             logger.warning(f"Error fetching {url}: {e}")
             return None
     
+    @staticmethod
+    def _incapsula_block(text: str) -> bool:
+        """True when the page is Incapsula's refusal, not the site's own page.
+
+        Every page of a site behind Incapsula loads a script named
+        /_Incapsula_Resource, so the name alone says nothing: counting it as a
+        refusal threw away whole news pages. The refusal itself is a page of
+        about a thousand characters.
+        """
+        if "Request unsuccessful" in text:
+            return True
+        return "Incapsula" in text and len(text) < 10000
+
     def _fetch_with_curl(self, url: str, use_proxy: bool = False) -> Optional[str]:
         """Fetch page using curl for WAF bypass."""
         logger.debug(f"Fetching with curl (Proxy: {use_proxy}): {url}")
@@ -424,7 +437,7 @@ class BaseScraper(ABC):
                 if response.status_code == 200:
                     # Check for Incapsula or Cloudflare block
                     r_text = response.text
-                    if "Incapsula" in r_text or "Request unsuccessful" in r_text:
+                    if self._incapsula_block(r_text):
                         logger.warning("curl_cffi blocked by Incapsula")
                         return None
                     

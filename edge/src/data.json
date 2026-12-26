@@ -2231,7 +2231,7 @@
    "id": "city-of-newcastle",
    "name": "City of Newcastle",
    "state": "nsw",
-   "news_url": "https://newcastle.nsw.gov.au/about-us/news-and-updates/latest-news"
+   "news_url": "https://newcastle.nsw.gov.au/your-council/news"
   },
   "city-of-parramatta": {
    "id": "city-of-parramatta",
@@ -3809,7 +3809,7 @@
    "id": "northern-beaches-council",
    "name": "Northern Beaches Council",
    "state": "nsw",
-   "news_url": "https://www.northernbeaches.nsw.gov.au/council/news/latest-news"
+   "news_url": "https://www.northernbeaches.nsw.gov.au/about-council/news/latest-news"
   },
   "northern-grampians": {
    "id": "northern-grampians",
@@ -4025,7 +4025,7 @@
    "id": "quilpie",
    "name": "Quilpie Shire Council",
    "state": "qld",
-   "news_url": "https://quilpie.qld.gov.au/feed/"
+   "news_url": "https://www.quilpie.qld.gov.au/News-Events/News"
   },
   "randwick-city-council": {
    "id": "randwick-city-council",
@@ -4553,7 +4553,7 @@
    "id": "waverley-council",
    "name": "Waverley Council",
    "state": "nsw",
-   "news_url": "https://www.waverley.nsw.gov.au/top/news_and_media/council_news"
+   "news_url": "https://www.waverley.nsw.gov.au/council/news-and-media"
   },
   "weddin-shire-council": {
    "id": "weddin-shire-council",
