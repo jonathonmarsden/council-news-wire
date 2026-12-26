@@ -586,12 +586,14 @@
     {
       "id": "quilpie",
       "name": "Quilpie Shire Council",
-      "news_url": "https://quilpie.qld.gov.au/feed/",
-      "scraper": "rss_scraper",
+      "news_url": "https://www.quilpie.qld.gov.au/News-Events/News",
+      "scraper": "opencities_scraper",
       "enabled": true,
       "population": 885,
       "region": "South West Queensland",
-      "use_curl": true
+      "user_agent": "LGNewsRoundupBot/1.0 (+https://lgnews.jonathonmarsden.com/bot.html)",
+      "use_curl": false,
+      "note": "2026-12-27: site moved to OpenCities; the old feed is gone"
     },
     {
       "id": "redland",
