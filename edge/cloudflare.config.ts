@@ -34,14 +34,22 @@ export default defineConfig({
       // the environment when deploying: PUBLISHER_DID=did:plc:... cf deploy
       PUBLISHER_DID: bindings.text(process.env.PUBLISHER_DID ?? ""),
       INGEST_TOKEN: bindings.secret(),
+      // Lets the bot's scrape jobs read the mailbox (/edge/inbox) and nothing else.
+      MAILBOX_TOKEN: bindings.secret(),
       // Anonymous usage counts per feed (see recordUsage in src/index.ts).
       USAGE: bindings.analyticsEngineDataset({ name: "council_news_edge_usage" }),
       // At most 30 counts a minute from one address to /edge/visit and
       // /edge/follow. A person sends one per page opened and one per follow
       // step; past the limit the extra counts are dropped silently.
       COUNT_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 30, period: 60 } }),
+      // A verified Email Routing address that also gets a copy of mail sent to
+      // the releases address, so a person sees sign-up confirmations. Set it in
+      // the environment when deploying (FORWARD_TO=...); empty means no copy.
+      FORWARD_TO: bindings.text(process.env.FORWARD_TO ?? ""),
     },
     triggers: [
+      // Councils send media releases here (see "Mailbox" in README.md).
+      triggers.email({ addresses: [`releases@${PUBLIC_ZONE}`] }),
       feed("/.well-known/did.json"),
       feed("/xrpc/app.bsky.feed.*"),
       feed("/ingest"),

@@ -12,8 +12,9 @@ SRC="${1:-.env}"
 OUT="${2:-.env.scrape}"
 
 # What a scrape needs: where the database is, how to fetch, how long a story
-# stays fresh, and where to report trouble.
-ALLOWED='DATABASE_URL|COUNCIL_BOT_PROXY|COUNCIL_BOT_ROTATING_PROXY|USER_AGENT|MAX_ARTICLE_AGE_DAYS|LOG_LEVEL|DISCORD_WEBHOOK_LOGS|DISCORD_WEBHOOK_ALERTS|DISCORD_MENTION_USER_ID'
+# stays fresh, where to report trouble, and the token that reads (only) the
+# mailbox councils send releases to.
+ALLOWED='DATABASE_URL|MAILBOX_TOKEN|MAILBOX_URL|COUNCIL_BOT_PROXY|COUNCIL_BOT_ROTATING_PROXY|USER_AGENT|MAX_ARTICLE_AGE_DAYS|LOG_LEVEL|DISCORD_WEBHOOK_LOGS|DISCORD_WEBHOOK_ALERTS|DISCORD_MENTION_USER_ID'
 
 [ -r "$SRC" ] || { echo "make_scrape_env: cannot read $SRC" >&2; exit 1; }
 TMP=$(mktemp "$OUT.XXXXXX")

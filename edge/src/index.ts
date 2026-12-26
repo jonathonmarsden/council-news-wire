@@ -10,12 +10,13 @@
 // edge keeps its own copy (D1), so feeds and RSS keep serving if the host
 // running the bot is down; they simply stop gaining new items.
 import data from "./data.json";
-import { SCHEMA } from "./schema";
+import { SCHEMA, INBOX_SCHEMA } from "./schema";
 import {
   type Feed, type Post, STATES, STATE_NAMES, clampLimit, cleanPost, decodeCursor,
   didDocument, encodeCursor, feedIdFromUri, feedUri, renderOpml, renderRss, wantsFeedPage, renderFeedPage, renderManifest, PAGE_CSS,
   classifyClient, hashId, viewerDid, cacheKey, buildAreas, type BlueskyOption,
   feedPath, pagePath, type Parts, NOT_COVERED, THEME_JS, pageHeader, renderNotFound, parseFollow, parseVisit, classifySource, storedHost, viaTag, countable, canonicalFeedPath,
+  INBOX_MAX_BYTES, readCapped, toBase64, fromDomain, cleanDomain,
 } from "./lib";
 import { legacyRedirect } from "./lib";
 import { ICON_180_PNG, ICON_192_PNG, ICON_512_PNG } from "./icons";
@@ -33,6 +34,8 @@ type Env = {
   INGEST_TOKEN: string; // shared with the bot; secret
   USAGE?: AnalyticsEngineDataset; // anonymous usage counts (see recordUsage)
   COUNT_LIMIT?: RateLimit; // per-address limit on the counts pages send (/edge/visit, /edge/follow)
+  MAILBOX_TOKEN?: string; // read-only token for /edge/inbox; secret
+  FORWARD_TO?: string; // a verified address that also gets a copy of mailbox mail; empty for none
 };
 
 const FEEDS: Feed[] = (data as any).feeds;
@@ -99,6 +102,7 @@ export default {
       }
       if (path === "/ingest") return await ingest(req, env);
       if (path === "/edge/health") return await health(env);
+      if (path === "/edge/inbox") return await inbox(req, url, env);
       if (path === "/edge/follow") {
         // Only our own pages send these; the answer is the same either way.
         if (req.method !== "POST") return new Response("method not allowed", { status: 405, headers: { allow: "POST" } });
@@ -158,6 +162,37 @@ export default {
       console.error(path, e?.stack || e);
       return path.startsWith("/xrpc/") ? xrpcError("InternalServerError", "internal error", 500)
         : new Response("internal error", { status: 500 });
+    }
+  },
+
+  // Mail to the releases address (see cloudflare.config.ts). Cloudflare has
+  // already refused mail that fails both SPF and DKIM. The message is kept as
+  // received; the bot decides whether it is from a council and what it says.
+  async email(message: ForwardableEmailMessage, env: Env, ctx: ExecutionContext): Promise<void> {
+    try {
+      await env.DB.batch(INBOX_SCHEMA.map((sql) => env.DB.prepare(sql)));
+      const day = new Date(Date.now() - 86400_000).toISOString();
+      const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM inbox WHERE received_at > ?1").bind(day).first<{ n: number }>();
+      if ((recent?.n ?? 0) >= INBOX_MAX_PER_DAY) { message.setReject("Mailbox is full for today"); return; }
+      const { bytes, truncated } = await readCapped(message.raw as ReadableStream<Uint8Array>, INBOX_MAX_BYTES);
+      const cut = (s: string | null, n: number) => (s || "").slice(0, n);
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO inbox (received_at, mail_from, from_domain, rcpt_to, subject, size, truncated, raw_b64)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+        ).bind(new Date().toISOString(), cut(message.from, 320), fromDomain(message.headers.get("from")), cut(message.to, 320),
+          cut(message.headers.get("subject"), 300), message.rawSize, truncated ? 1 : 0, toBase64(bytes)),
+        env.DB.prepare("DELETE FROM inbox WHERE received_at < ?1").bind(new Date(Date.now() - INBOX_KEEP_DAYS * 86400_000).toISOString()),
+      ]);
+    } catch (e) {
+      // A message that cannot be stored is bounced, so the sender knows.
+      console.error("mailbox", (e as Error)?.message);
+      message.setReject("The message could not be stored");
+      return;
+    }
+    // A person also gets a copy, so sign-up confirmations and replies are seen.
+    if (env.FORWARD_TO) {
+      try { await message.forward(env.FORWARD_TO); } catch (e) { console.error("mailbox forward", (e as Error)?.message); }
     }
   },
 };
@@ -437,6 +472,37 @@ function iconResponse(path: string): Response | null {
   if (!b64) return null;
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   return new Response(bytes, { headers: { ...headers, "content-type": "image/png" } });
+}
+
+// ---- Mailbox (read by the bot) ---------------------------------------------
+
+const INBOX_KEEP_DAYS = 30;
+const INBOX_MAX_PER_DAY = 300; // anyone can write to the address; past this, mail is refused until tomorrow
+const INBOX_PAGE = 10;
+
+// GET /edge/inbox?after=<id>&domain=<sender domain>: stored messages, oldest
+// first, ten at a time. `domain` also matches its subdomains.
+async function inbox(req: Request, url: URL, env: Env): Promise<Response> {
+  if (req.method !== "GET") return new Response("method not allowed", { status: 405, headers: { allow: "GET" } });
+  // Its own token, which can read the mailbox and nothing else: the bot's
+  // scrape jobs hold it, and they must not hold the one that can write stories.
+  if (!env.MAILBOX_TOKEN) return new Response("forbidden", { status: 403 });
+  if (!sameToken(req.headers.get("authorization") || "", `Bearer ${env.MAILBOX_TOKEN}`)) return new Response("forbidden", { status: 403 });
+  const after = Math.max(0, Math.floor(Number(url.searchParams.get("after")) || 0));
+  const domain = cleanDomain(url.searchParams.get("domain"));
+  if (url.searchParams.has("domain") && !domain) return json({ error: "bad domain" }, 400);
+  await env.DB.batch(INBOX_SCHEMA.map((sql) => env.DB.prepare(sql)));
+  const stmt = domain
+    ? env.DB.prepare(
+        `SELECT id, received_at, mail_from, from_domain, rcpt_to, subject, size, truncated, raw_b64 FROM inbox
+         WHERE id > ?1 AND (from_domain = ?2 OR from_domain LIKE ?3) ORDER BY id LIMIT ${INBOX_PAGE}`,
+      ).bind(after, domain, `%.${domain}`)
+    : env.DB.prepare(
+        `SELECT id, received_at, mail_from, from_domain, rcpt_to, subject, size, truncated, raw_b64 FROM inbox
+         WHERE id > ?1 ORDER BY id LIMIT ${INBOX_PAGE}`,
+      ).bind(after);
+  const { results } = await stmt.all();
+  return json({ messages: results, more: results.length === INBOX_PAGE }, 200, { "cache-control": "no-store" });
 }
 
 // ---- Ingest (from the bot) ------------------------------------------------
