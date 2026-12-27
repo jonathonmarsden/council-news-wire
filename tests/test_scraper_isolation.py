@@ -19,6 +19,7 @@ def test_scrape_env_carries_only_the_allowed_keys(tmp_path):
         ("COUNCIL_BOT_PROXY", "http://proxy"), ("MAX_ARTICLE_AGE_DAYS", "10"),
         ("DISCORD_WEBHOOK_LOGS", "https://example.invalid/hook"),
         ("# BLUESKY_PASSWORD_VIC", "commented"), ("XDATABASE_URL", "nope"),
+        ("MAILBOX_TOKEN", "readonly"),
     ]
     src.write_text("".join(f"{k}={v}\n" for k, v in pairs))
     out = tmp_path / ".env.scrape"
@@ -26,7 +27,7 @@ def test_scrape_env_carries_only_the_allowed_keys(tmp_path):
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     keys = [l.split("=")[0] for l in out.read_text().splitlines() if l and not l.startswith("#")]
-    assert keys == ["DATABASE_URL", "COUNCIL_BOT_PROXY", "MAX_ARTICLE_AGE_DAYS", "DISCORD_WEBHOOK_LOGS"]
+    assert keys == ["DATABASE_URL", "COUNCIL_BOT_PROXY", "MAX_ARTICLE_AGE_DAYS", "DISCORD_WEBHOOK_LOGS", "MAILBOX_TOKEN"]
     assert "dummy" not in out.read_text().replace("dummy.db", "")
     assert oct(out.stat().st_mode & 0o777) == "0o600"
 

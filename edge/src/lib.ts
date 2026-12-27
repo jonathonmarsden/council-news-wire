@@ -715,3 +715,51 @@ export function buildAreas(feeds: Feed[], councils: { id: string; name: string; 
     })),
   };
 }
+
+// ---- Mailbox (media releases sent by councils) ------------------------------
+
+/** Most of a message the mailbox keeps. A release with its HTML is well under
+ *  this; attachments come after the text in a message, so they are what is cut. */
+export const INBOX_MAX_BYTES = 256 * 1024;
+
+/** Reads at most `max` bytes of a stream and says whether more was left. */
+export async function readCapped(stream: ReadableStream<Uint8Array>, max: number): Promise<{ bytes: Uint8Array; truncated: boolean }> {
+  const reader = stream.getReader();
+  const out = new Uint8Array(max);
+  let n = 0, truncated = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (n + value.length > max) {
+      out.set(value.subarray(0, max - n), n);
+      n = max; truncated = true;
+      await reader.cancel().catch(() => {});
+      break;
+    }
+    out.set(value, n); n += value.length;
+  }
+  return { bytes: out.subarray(0, n), truncated };
+}
+
+export function toBase64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** The domain of the address in a From header, lower case, or "" when there
+ *  is not exactly one readable address. Only used to file the message; the
+ *  bot checks the sender properly when it reads the message. */
+export function fromDomain(header: string | null): string {
+  if (!header) return "";
+  const angle = [...header.matchAll(/<([^<>\s]+)>/g)].map((m) => m[1]);
+  const addr = angle.length === 1 ? angle[0] : angle.length === 0 ? header.trim() : "";
+  const m = /^[^@\s]+@([a-z0-9.-]+\.[a-z]{2,})$/i.exec(addr);
+  return m ? m[1].toLowerCase() : "";
+}
+
+/** A domain asked for on /edge/inbox: letters, digits, dots and hyphens only. */
+export function cleanDomain(s: string | null): string {
+  const d = (s || "").trim().toLowerCase();
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && d.length <= 100 ? d : "";
+}

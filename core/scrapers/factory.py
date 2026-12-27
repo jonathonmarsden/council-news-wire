@@ -27,6 +27,7 @@ def get_scraper_registry() -> Dict[str, type]:
     from .custom import AspNetScraper
     from .catalyst import CatalystScraper
     from .sitemap import SitemapScraper
+    from .mailbox import MailboxScraper
     from .spark_json import SparkNewsListingScraper
     from .wa_custom import WannerooScraper, PerthScraper, ClaremontScraper, JoondalupScraper, BelmontScraper, DumbleyungScraper
     return {
@@ -52,6 +53,7 @@ def get_scraper_registry() -> Dict[str, type]:
         'card_scraper': CardScraper,
         'curl_scraper': CardScraper,  # curl_scraper is just CardScraper with use_curl=True
         'rss_scraper': RSSScraper,
+        'email_scraper': MailboxScraper,  # releases the council emails to the wire
         'sitemap_scraper': SitemapScraper,
         'json_scraper': JsonScraper,
         'alyka_scraper': AlykaScraper,

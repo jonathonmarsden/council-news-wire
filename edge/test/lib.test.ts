@@ -7,6 +7,7 @@ import {
   type Post, wantsFeedPage, renderFeedPage, renderManifest, bskyWebUrl, shortName,
   classifyClient, viewerDid, hashId, cacheKey, legacyRedirect, buildAreas,
   pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED, parseFollow, FOLLOW_STEPS, parseVisit, classifySource, storedHost, countable, viaTag, STATES, canonicalFeedPath,
+  readCapped, toBase64, fromDomain, cleanDomain,
 } from "../src/lib.ts";
 
 const DID = "did:plc:publisher";
@@ -438,4 +439,43 @@ test("a council feed has one address however it is spelled", () => {
   assert.equal(canonicalFeedPath("/rss/council/%zz.xml"), "/rss/council/%zz.xml");
   const key = (p: string) => cacheKey(new URL(`https://h${p}`), false);
   assert.equal(key("/rss/council/%62risbane.xml"), key(one));
+});
+
+// ---- Mailbox ----------------------------------------------------------------
+
+const streamOf = (...chunks: string[]) => new ReadableStream<Uint8Array>({
+  start(c) { for (const s of chunks) c.enqueue(new TextEncoder().encode(s)); c.close(); },
+});
+
+test("readCapped keeps a short message whole", async () => {
+  const r = await readCapped(streamOf("Subject: hi\r\n", "\r\nbody"), 100);
+  assert.equal(new TextDecoder().decode(r.bytes), "Subject: hi\r\n\r\nbody");
+  assert.equal(r.truncated, false);
+});
+
+test("readCapped cuts a long message at the limit and says so", async () => {
+  const r = await readCapped(streamOf("abcdef", "ghijkl", "mnopqr"), 8);
+  assert.equal(new TextDecoder().decode(r.bytes), "abcdefgh");
+  assert.equal(r.truncated, true);
+});
+
+test("toBase64 round-trips bytes, including a large message", () => {
+  const bytes = new Uint8Array(100_000).map((_, i) => i % 251);
+  assert.deepEqual(Uint8Array.from(atob(toBase64(bytes)), (c) => c.charCodeAt(0)), bytes);
+  assert.equal(toBase64(new TextEncoder().encode("hello")), "aGVsbG8=");
+});
+
+test("fromDomain reads the one address in a From header", () => {
+  assert.equal(fromDomain('"Media Team" <Media@Council.NSW.gov.au>'), "council.nsw.gov.au");
+  assert.equal(fromDomain("media@council.vic.gov.au"), "council.vic.gov.au");
+  assert.equal(fromDomain("<a@one.example>, <b@two.example>"), "");
+  assert.equal(fromDomain("not an address"), "");
+  assert.equal(fromDomain(null), "");
+});
+
+test("cleanDomain accepts a plain domain only", () => {
+  assert.equal(cleanDomain(" Council.NSW.gov.au "), "council.nsw.gov.au");
+  assert.equal(cleanDomain("%.gov.au"), "");
+  assert.equal(cleanDomain("gov"), "");
+  assert.equal(cleanDomain(null), "");
 });

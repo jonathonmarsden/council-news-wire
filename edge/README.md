@@ -44,6 +44,7 @@ everything else to the same path on `councilnewswire.au` (see
 | `/edge/health` | Row count and newest story, for monitoring |
 | `/edge/follow` | Takes the anonymous follow counts area pages send |
 | `/edge/visit` | Takes the one anonymous visit count a page sends when it is opened |
+| `/edge/inbox` | Mail councils sent to the releases address, for the bot (its own read-only token) |
 
 ## Usage counts
 
@@ -124,6 +125,43 @@ npm test                                   # logic tests, no Workers runtime
 echo INGEST_TOKEN=local > .dev.vars
 PUBLISHER_DID=did:plc:example cf dev       # http://localhost:5173 with a local D1
 ```
+
+## Mailbox
+
+Some council websites refuse every automated visitor. Such a council can add
+`releases@councilnewswire.au` to its media list instead, and its releases
+reach the feeds by email.
+
+- Cloudflare Email Routing hands mail for that address to this Worker
+  (`triggers.email` in `cloudflare.config.ts`). Cloudflare refuses mail that
+  fails both SPF and DKIM before the Worker sees it.
+- The Worker stores each message as received, up to 256 KiB of it, in the
+  `inbox` table, and deletes it after 30 days. It takes at most 300 messages
+  a day. If `FORWARD_TO` is set, a person gets a copy too, which is how a
+  mailing list's "confirm your subscription" message gets seen.
+- The bot reads the mailbox at `/edge/inbox?after=<id>&domain=<sender domain>`
+  with `MAILBOX_TOKEN`. That token can read the mailbox and nothing else, so
+  the bot's scrape jobs can hold it without holding `INGEST_TOKEN`.
+- `core/mailbox.py` decides what is a story. A message counts only when
+  Cloudflare's own check result says the sender passed DMARC and the From
+  address is at the council's domain; a link counts only when it leads to the
+  council's domain. Anyone can write to the address; only the council can put
+  a story in a feed, and only one that is on its own website.
+
+To take a council's news this way, set `"scraper": "email_scraper"` on it.
+`news_url` stays the council's news page: its domain is the one checked. Add
+`"email_domains": [...]` when the council's mail or stories use another
+domain. A release with no link to the council's site produces nothing.
+
+Setting it up once:
+
+```sh
+echo "MAILBOX_TOKEN=$(openssl rand -hex 24)" > secrets.env
+FORWARD_TO=<a verified Email Routing address> PUBLISHER_DID=did:plc:... cf deploy --secrets-file secrets.env
+```
+
+then put the same `MAILBOX_TOKEN` in the bot's `.env` and run
+`scripts/deployment/make_scrape_env.sh`.
 
 ## Deploy
 
