@@ -8,7 +8,7 @@ import {
   classifyClient, viewerDid, hashId, cacheKey, legacyRedirect, buildAreas,
   pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED, parseFollow, FOLLOW_STEPS, parseVisit, classifySource, storedHost, countable, viaTag, STATES, canonicalFeedPath,
   readCapped, toBase64, fromDomain, cleanDomain,
-  weekStart, weekKey, weekFromKey, weekLabel, digestCouncilIds, buildDigests, renderDigestRss, renderDigestTile, type Feed,
+  weekStart, weekKey, weekFromKey, weekLabel, digestCouncilIds, buildDigests, renderDigestRss, renderDigestTile, type Feed, EDITIONS, editionOf,
 } from "../src/lib.ts";
 
 const DID = "did:plc:publisher";
@@ -481,19 +481,25 @@ test("cleanDomain accepts a plain domain only", () => {
   assert.equal(cleanDomain(null), "");
 });
 
-// ---- Weekly state digest ------------------------------------------------------
+// ---- The week in numbers -------------------------------------------------------
 
 const utc = (s: string) => Date.parse(s);
 
-test("a digest week runs Monday to Sunday in UTC+10", () => {
+test("a week begins on the edition's day, cut in UTC+10", () => {
   // Monday 14 Dec 2026 00:00 AEST is Sunday 13 Dec 14:00 UTC.
-  const start = utc("2026-12-13T14:00:00Z");
-  assert.equal(weekStart(utc("2026-12-13T14:00:00Z")), start);
-  assert.equal(weekStart(utc("2026-12-13T13:59:59Z")), start - 7 * 86400_000);
-  assert.equal(weekStart(utc("2026-12-20T13:59:59Z")), start);
-  assert.equal(weekKey(start), "2026-12-14");
-  assert.equal(weekFromKey("2026-12-14"), start);
-  assert.equal(weekFromKey("2026-12-15"), null); // a Tuesday
+  const mon = utc("2026-12-13T14:00:00Z");
+  assert.equal(weekStart(utc("2026-12-13T14:00:00Z")), mon);
+  assert.equal(weekStart(utc("2026-12-13T13:59:59Z")), mon - 7 * 86400_000);
+  assert.equal(weekStart(utc("2026-12-20T13:59:59Z")), mon);
+  // Tuesday's edition: its week begins on a Tuesday.
+  assert.equal(weekStart(utc("2026-12-16T02:00:00Z"), 1), mon + 86400_000);
+  assert.equal(weekStart(utc("2026-12-14T02:00:00Z"), 1), mon - 6 * 86400_000);
+  // Sunday's edition.
+  assert.equal(weekStart(utc("2026-12-16T02:00:00Z"), 6), mon - 86400_000);
+  assert.equal(weekKey(mon), "2026-12-14");
+  assert.equal(weekFromKey("2026-12-14"), mon);
+  assert.equal(weekFromKey("2026-12-15"), null); // a Tuesday, for a Monday edition
+  assert.equal(weekFromKey("2026-12-15", 1), mon + 86400_000);
   assert.equal(weekFromKey("2026-13-40"), null);
   assert.equal(weekFromKey("../../x"), null);
 });
@@ -504,74 +510,100 @@ test("weekLabel names the seven days", () => {
   assert.equal(weekLabel(utc("2026-12-27T14:00:00Z")), "28 December 2026 to 3 January 2027");
 });
 
+test("there is one edition for each day of the week", () => {
+  assert.deepEqual(EDITIONS.map((e) => e.day), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(EDITIONS.flatMap((e) => e.states).sort(), [...STATES].sort());
+  assert.equal(editionOf("territories")!.states.join(), "act,nt");
+  assert.equal(editionOf("act"), undefined);
+});
+
 const D_COUNCILS = [
-  { id: "a", state: "vic" }, { id: "b", state: "vic" }, { id: "c", state: "vic" }, { id: "x", state: "nsw" },
+  { id: "a", state: "nsw" }, { id: "b", state: "nsw" }, { id: "c", state: "nsw" }, { id: "x", state: "vic" },
+  { id: "g", state: "act" }, { id: "n", state: "nt" },
 ];
 const D_FEEDS: Feed[] = [
-  { id: "vic-one", name: "Region One", state: "VIC", kind: "region", description: "", council_ids: ["a", "b"] },
-  { id: "vic-border", name: "Border & Rivers", state: "VIC", kind: "region", description: "", council_ids: ["b", "x"] },
-  { id: "nsw-one", name: "Elsewhere", state: "NSW", kind: "region", description: "", council_ids: ["x"] },
+  { id: "nsw-one", name: "Region One", state: "NSW", kind: "region", description: "", council_ids: ["a", "b"] },
+  { id: "nsw-border", name: "Border & Rivers", state: "NSW", kind: "region", description: "", council_ids: ["b", "x"] },
+  { id: "vic-one", name: "Elsewhere", state: "VIC", kind: "region", description: "", council_ids: ["x"] },
+  { id: "act-one", name: "Canberra", state: "ACT", kind: "region", description: "", council_ids: ["g"] },
+  { id: "nt-one", name: "Top End", state: "NT", kind: "region", description: "", council_ids: ["n"] },
 ];
-const D_NOW = utc("2026-12-23T02:00:00Z"); // in the week of 21 Dec
+const NSW = editionOf("nsw")!, TERR = editionOf("territories")!;
+const D_NOW = utc("2026-12-23T02:00:00Z"); // a Wednesday
 const D_ROWS = [
   { council_id: "a", posted_at: "2026-12-14T01:00:00Z" },
-  { council_id: "a", posted_at: "2026-12-20T13:59:00Z" }, // last minute of the week
+  { council_id: "a", posted_at: "2026-12-20T13:59:00Z" }, // last minute of the Monday week
   { council_id: "b", posted_at: "2026-12-16T00:00:00+11:00" },
-  { council_id: "x", posted_at: "2026-12-17T00:00:00Z" }, // over the border, in a Victorian region
+  { council_id: "x", posted_at: "2026-12-17T00:00:00Z" }, // over the border, in a NSW region
   { council_id: "a", posted_at: "2026-12-20T14:00:00Z" }, // the next week, not finished
   { council_id: "c", posted_at: "2026-12-08T00:00:00Z" }, // the week before
+  { council_id: "g", posted_at: "2026-12-15T00:00:00Z" },
+  { council_id: "n", posted_at: "2026-12-19T00:00:00Z" },
 ];
 
-test("buildDigests counts finished weeks only, by state and by region", () => {
-  const ds = buildDigests("vic", D_ROWS, D_FEEDS, D_COUNCILS, D_NOW);
+test("buildDigests counts finished weeks only, by edition and by region", () => {
+  const ds = buildDigests(NSW, D_ROWS, D_FEEDS, D_COUNCILS, D_NOW);
   assert.equal(ds.length, 4);
   const d = ds[0];
   assert.equal(d.week, "2026-12-14");
-  assert.equal(d.stories, 3); // the story from over the border is not Victoria's
+  assert.equal(d.stories, 3); // the story from over the border is not this state's
   assert.equal(d.councils, 2);
   assert.equal(d.councilsCarried, 3);
   assert.deepEqual(d.regions, [
-    { id: "vic-one", name: "Region One", stories: 3, councils: 2 },
-    { id: "vic-border", name: "Border & Rivers", stories: 2, councils: 2 },
+    { id: "nsw-one", name: "Region One", stories: 3, councils: 2 },
+    { id: "nsw-border", name: "Border & Rivers", stories: 2, councils: 2 },
   ]);
   assert.equal(ds[1].week, "2026-12-07");
   assert.equal(ds[1].stories, 1);
-  assert.deepEqual(digestCouncilIds("vic", D_FEEDS, D_COUNCILS).sort(), ["a", "b", "c", "x"]);
+  assert.deepEqual(digestCouncilIds(NSW, D_FEEDS, D_COUNCILS).sort(), ["a", "b", "c", "x"]);
 });
 
-test("renderDigestRss gives one item per week with stories, linking to the state page", () => {
-  const xml = renderDigestRss("vic", buildDigests("vic", D_ROWS, D_FEEDS, D_COUNCILS, D_NOW), "https://example.org", "li");
+test("the territories share one edition, whose week ends on a Sunday", () => {
+  const d = buildDigests(TERR, D_ROWS, D_FEEDS, D_COUNCILS, D_NOW)[0];
+  assert.equal(d.week, "2026-12-13"); // Sunday 13 to Saturday 19 December
+  assert.equal(d.label, "13 to 19 December 2026");
+  assert.equal(d.stories, 2);
+  assert.deepEqual(d.regions.map((r) => [r.name, r.stories]), [["Canberra", 1], ["Top End", 1]]);
+});
+
+test("renderDigestRss gives one item per week with stories, linking to where a region is picked", () => {
+  const xml = renderDigestRss(NSW, buildDigests(NSW, D_ROWS, D_FEEDS, D_COUNCILS, D_NOW), "https://example.org", "li");
   assert.equal((xml.match(/<item>/g) || []).length, 2); // two weeks had stories
-  assert.match(xml, /<title>Victoria: 3 council news stories, 14 to 20 December 2026<\/title>/);
-  assert.match(xml, /<link>https:\/\/example\.org\/vic\?via=li&amp;w=2026-12-14<\/link>/);
-  assert.match(xml, /<guid isPermaLink="false">digest:vic:2026-12-14<\/guid>/);
+  assert.match(xml, /<title>New South Wales: 3 council news stories, 14 to 20 December 2026<\/title>/);
+  assert.match(xml, /<link>https:\/\/example\.org\/nsw\?via=li&amp;w=2026-12-14<\/link>/);
+  assert.match(xml, /<guid isPermaLink="false">digest:nsw:2026-12-14<\/guid>/);
   assert.match(xml, /<pubDate>Sun, 20 Dec 2026 14:00:00 GMT<\/pubDate>/);
   assert.match(xml, /Region One: 3; Border &amp; Rivers: 2\./);
   assert.match(xml, /1 council news story, 7 to 13 December 2026/);
-  assert.match(xml, /enclosure url="https:\/\/example\.org\/rss\/digest\/vic\/2026-12-14\.svg"/);
+  assert.match(xml, /enclosure url="https:\/\/example\.org\/rss\/digest\/nsw\/2026-12-14\.svg"/);
+  const terr = renderDigestRss(TERR, buildDigests(TERR, D_ROWS, D_FEEDS, D_COUNCILS, D_NOW), "https://example.org", "li");
+  assert.match(terr, /<link>https:\/\/example\.org\/\?via=li&amp;w=2026-12-13<\/link>/);
+  assert.match(terr, /from 2 of 2 sources/);
 });
 
 test("renderDigestTile lists every region, escaped, with the place to follow", () => {
-  const svg = renderDigestTile(buildDigests("vic", D_ROWS, D_FEEDS, D_COUNCILS, D_NOW)[0], "https://example.org");
+  const svg = renderDigestTile(buildDigests(NSW, D_ROWS, D_FEEDS, D_COUNCILS, D_NOW)[0], "https://example.org");
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1080" height="706"/); // two regions: a short picture
-  const many: Feed[] = Array.from({ length: 23 }, (_, i) => ({ id: `r${i}`, name: `Region ${i}`, state: "VIC", kind: "region", description: "", council_ids: ["a"] }));
-  assert.match(renderDigestTile(buildDigests("vic", D_ROWS, many, D_COUNCILS, D_NOW)[0], "https://example.org"), /width="1080" height="1350"/);
-  assert.match(svg, />Victoria</);
+  const many: Feed[] = Array.from({ length: 23 }, (_, i) => ({ id: `r${i}`, name: `Region ${i}`, state: "NSW", kind: "region", description: "", council_ids: ["a"] }));
+  assert.match(renderDigestTile(buildDigests(NSW, D_ROWS, many, D_COUNCILS, D_NOW)[0], "https://example.org"), /width="1080" height="1350"/);
+  assert.match(svg, />New South Wales</);
   assert.match(svg, />3 stories</);
   assert.match(svg, />from 2 of 3 councils</);
   assert.match(svg, />Region One</);
   assert.match(svg, />Border &amp; Rivers</);
-  assert.match(svg, />example\.org\/vic</);
-  assert.ok(!svg.includes("<script"));
+  assert.match(svg, />example\.org\/nsw</);
+  assert.ok(!svg.includes("<script") && !svg.includes("<image"));
   assert.match(svg, /do not add up to the total/); // 3 + 2 is not 3
 });
 
-test("the longest state name is set smaller, and the ACT has sources, not councils", () => {
-  const feeds: Feed[] = [{ id: "act-one", name: "Canberra", state: "ACT", kind: "region", description: "", council_ids: ["g"] }];
-  const d = buildDigests("act", [{ council_id: "g", posted_at: "2026-12-15T00:00:00Z" }], feeds, [{ id: "g", state: "act" }], D_NOW)[0];
-  const svg = renderDigestTile(d, "https://example.org");
-  const size = Number(/font-size="(\d+)" font-weight="700" fill="#141414">Australian Capital Territory</.exec(svg)![1]);
-  assert.ok(size < 76 && size * 28 * 0.56 <= 936);
-  assert.match(svg, />from 1 of 1 source</);
-  assert.ok(!svg.includes("do not add up")); // one region, same count
+test("the tile carries the brand mark when given one, and keeps the name clear of it", () => {
+  const d = buildDigests(TERR, D_ROWS, D_FEEDS, D_COUNCILS, D_NOW)[0];
+  const plain = renderDigestTile(d, "https://example.org");
+  const marked = renderDigestTile(d, "https://example.org", "iVBORw0KGgo=");
+  assert.match(marked, /<image [^>]*href="data:image\/png;base64,iVBORw0KGgo="/);
+  const size = (s: string) => Number(/font-size="(\d+)" font-weight="700" fill="#141414">ACT and Northern Territory</.exec(s)![1]);
+  assert.ok(size(marked) < size(plain));
+  assert.ok(!renderDigestTile(d, "https://example.org", '"/><script>').includes("<image")); // not base64: left out
+  assert.match(plain, />example\.org</); // the territories point at the home page
+  assert.ok(!plain.includes("do not add up")); // 1 + 1 is 2
 });
