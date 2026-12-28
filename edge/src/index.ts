@@ -17,6 +17,7 @@ import {
   classifyClient, hashId, viewerDid, cacheKey, buildAreas, type BlueskyOption,
   feedPath, pagePath, type Parts, NOT_COVERED, THEME_JS, pageHeader, renderNotFound, parseFollow, parseVisit, classifySource, storedHost, viaTag, countable, canonicalFeedPath,
   INBOX_MAX_BYTES, readCapped, toBase64, fromDomain, cleanDomain,
+  DIGEST_WEEKS, weekStart, weekFromKey, digestCouncilIds, buildDigests, renderDigestRss, renderDigestTile,
 } from "./lib";
 import { legacyRedirect } from "./lib";
 import { ICON_180_PNG, ICON_192_PNG, ICON_512_PNG } from "./icons";
@@ -142,6 +143,7 @@ export default {
         const icon = iconResponse(path);
         if (icon) return icon;
         if (path === "/rss/areas.json") return json(AREAS, 200, { "cache-control": `public, max-age=${RSS_MAX_AGE}` });
+        if (path.startsWith("/rss/digest/")) return await cached(url, ctx, false, () => digest(path, env), DIGEST_MAX_AGE);
         if (url.searchParams.get("view") === "manifest") return manifest(url, env);
         const page = wantsFeedPage(req.headers, url.searchParams.get("view"));
         // People go to the area's own page. Not cached: the same address must
@@ -472,6 +474,39 @@ function iconResponse(path: string): Response | null {
   if (!b64) return null;
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   return new Response(bytes, { headers: { ...headers, "content-type": "image/png" } });
+}
+
+// ---- Weekly state digest ----------------------------------------------------
+
+const DIGEST_MAX_AGE = 3600; // a finished week does not change
+const DIGEST_VIA = "li"; // the tag on the digest's links, so arrivals from it can be counted
+
+// /rss/digest/<state>.xml: one item per finished week.
+// /rss/digest/<state>/<monday>.svg: that week as a picture.
+async function digest(path: string, env: Env): Promise<Response> {
+  const SITE = `https://${env.PUBLIC_HOST}`;
+  const m = /^\/rss\/digest\/([a-z]+)(?:\.xml|\/(\d{4}-\d{2}-\d{2})\.svg)$/.exec(path);
+  if (!m || !(STATES as readonly string[]).includes(m[1])) return new Response("not found", { status: 404 });
+  const state = m[1], now = Date.now();
+  const first = weekStart(now) - DIGEST_WEEKS * 7 * 86400_000;
+  const wanted = m[2] ? weekFromKey(m[2]) : null;
+  if (m[2] && (wanted === null || wanted < first || wanted >= weekStart(now))) return new Response("not found", { status: 404 });
+  const councils = Object.values(COUNCILS);
+  // A day either side of the weeks wanted: stored times can carry an offset,
+  // and buildDigests makes the exact cut.
+  const { results } = await env.DB.prepare(
+    `SELECT council_id, posted_at FROM posts
+     WHERE council_id IN (SELECT value FROM json_each(?1)) AND posted_at >= ?2 AND posted_at < ?3`,
+  ).bind(JSON.stringify(digestCouncilIds(state, FEEDS, councils)), new Date(first - 86400_000).toISOString(), new Date(weekStart(now) + 86400_000).toISOString())
+    .all<{ council_id: string; posted_at: string }>();
+  const digests = buildDigests(state, results, FEEDS, councils, now);
+  const headers = { "cache-control": `public, max-age=${DIGEST_MAX_AGE}`, "x-content-type-options": "nosniff" };
+  if (m[2]) {
+    const d = digests.find((x) => x.start === wanted)!;
+    return new Response(renderDigestTile(d, SITE), { headers: { ...headers, "content-type": "image/svg+xml; charset=utf-8",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'" } });
+  }
+  return new Response(renderDigestRss(state, digests, SITE, DIGEST_VIA), { headers: { ...headers, "content-type": "application/rss+xml; charset=utf-8" } });
 }
 
 // ---- Mailbox (read by the bot) ---------------------------------------------

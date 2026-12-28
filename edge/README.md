@@ -37,6 +37,8 @@ everything else to the same path on `councilnewswire.au` (see
 | `/vic`, `/area/<feed-id>`, `/council/<council-id>` | The page for people: latest stories and how to follow. Opening an `/rss/….xml` address in a browser goes there |
 | `/rss/areas.json` | Every region and council, for the website's search |
 | `/rss/feeds.opml` | All of the above, for importing into a reader |
+| `/rss/digest/<state>.xml` | The state's week in numbers: one item per finished week, with stories per region |
+| `/rss/digest/<state>/<monday>.svg` | That week as a picture, e.g. `/rss/digest/vic/2026-12-14.svg` |
 | `/.well-known/did.json` | The feed generator's `did:web` document |
 | `/xrpc/app.bsky.feed.describeFeedGenerator` | The feeds this service offers |
 | `/xrpc/app.bsky.feed.getFeedSkeleton` | A feed's posts (called by Bluesky) |
@@ -125,6 +127,22 @@ npm test                                   # logic tests, no Workers runtime
 echo INGEST_TOKEN=local > .dev.vars
 PUBLISHER_DID=did:plc:example cf dev       # http://localhost:5173 with a local D1
 ```
+
+## The week in numbers
+
+`/rss/digest/<state>.xml` has one item for each of the last four finished
+weeks: how many stories the state's councils published and how many each
+region carried. It exists for places that suit one post a week, not one per
+story. Each item links to the state's page, where a reader picks a region to
+follow, with `?via=li` on the link so arrivals can be counted.
+
+- A week runs Monday to Sunday in UTC+10, the same seven days in every state.
+- Regions are listed in the order of `config/feeds.json`, so a region sits in
+  the same place every week. Nothing is ranked or chosen.
+- Regions share councils and some reach over a border, so their counts need
+  not add up to the state's. The feed and the picture both say so.
+- The picture is SVG, 1080 wide and as tall as the regions need (at most
+  1350). Whatever posts it somewhere that wants a PNG converts it.
 
 ## Mailbox
 

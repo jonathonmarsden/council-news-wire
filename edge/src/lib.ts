@@ -763,3 +763,185 @@ export function cleanDomain(s: string | null): string {
   const d = (s || "").trim().toLowerCase();
   return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) && d.length <= 100 ? d : "";
 }
+
+// ---- Weekly state digest ----------------------------------------------------
+
+/** A digest week runs Monday to Sunday in Australian Eastern Standard Time
+ *  (UTC+10, no daylight saving), so every state's week is the same seven days. */
+const AEST_MS = 10 * 3600_000;
+const WEEK_MS = 7 * 86400_000;
+export const DIGEST_WEEKS = 4;
+
+/** The start, in UTC milliseconds, of the digest week that holds `at`. */
+export function weekStart(at: number): number {
+  const local = at + AEST_MS;
+  const day = Math.floor(local / 86400_000);
+  const sinceMonday = (((day + 3) % 7) + 7) % 7; // 1 Jan 1970 was a Thursday
+  return (day - sinceMonday) * 86400_000 - AEST_MS;
+}
+
+/** "2026-12-14" for the Monday a digest week starts on. */
+export function weekKey(start: number): string {
+  return new Date(start + AEST_MS).toISOString().slice(0, 10);
+}
+
+/** The start of the week named by a key, or null if the key is not a Monday. */
+export function weekFromKey(key: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+  const ms = Date.parse(`${key}T00:00:00Z`);
+  if (Number.isNaN(ms)) return null;
+  const start = ms - AEST_MS;
+  return weekStart(start) === start && weekKey(start) === key ? start : null;
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** "14 to 20 December 2026", or "28 December 2026 to 3 January 2027". */
+export function weekLabel(start: number): string {
+  const a = new Date(start + AEST_MS), b = new Date(start + AEST_MS + 6 * 86400_000);
+  const d = (x: Date, month: boolean, year: boolean) =>
+    `${x.getUTCDate()}${month ? ` ${MONTHS[x.getUTCMonth()]}` : ""}${year ? ` ${x.getUTCFullYear()}` : ""}`;
+  const sameYear = a.getUTCFullYear() === b.getUTCFullYear(), sameMonth = sameYear && a.getUTCMonth() === b.getUTCMonth();
+  return `${d(a, !sameMonth, !sameYear)} to ${d(b, true, true)}`;
+}
+
+export type DigestRegion = { id: string; name: string; stories: number; councils: number };
+export type Digest = {
+  state: string; week: string; start: number; label: string;
+  stories: number; councils: number; councilsCarried: number; regions: DigestRegion[];
+};
+
+/** The councils whose stories a state's digest needs: its own, and those of
+ *  its regions (a region can reach over a border). */
+export function digestCouncilIds(state: string, feeds: Feed[], councils: { id: string; state: string }[]): string[] {
+  const ids = new Set(councils.filter((c) => c.state === state).map((c) => c.id));
+  for (const f of feeds) if (f.state.toLowerCase() === state) for (const id of f.council_ids) ids.add(id);
+  return [...ids];
+}
+
+/** One digest per finished week, newest first. `rows` are the stories relayed
+ *  in those weeks. Regions keep the order they have in the feed list, so a
+ *  region sits in the same place every week. */
+export function buildDigests(
+  state: string, rows: { council_id: string; posted_at: string }[], feeds: Feed[],
+  councils: { id: string; state: string }[], now: number, weeks = DIGEST_WEEKS,
+): Digest[] {
+  const thisWeek = weekStart(now);
+  const inState = new Set(councils.filter((c) => c.state === state).map((c) => c.id));
+  const regions = feeds.filter((f) => f.state.toLowerCase() === state && f.kind === "region");
+  const out: Digest[] = [];
+  for (let i = 1; i <= weeks; i++) {
+    const start = thisWeek - i * WEEK_MS, end = start + WEEK_MS;
+    const count = new Map<string, number>();
+    for (const r of rows) {
+      const at = Date.parse(r.posted_at);
+      if (at >= start && at < end) count.set(r.council_id, (count.get(r.council_id) ?? 0) + 1);
+    }
+    let stories = 0, active = 0;
+    for (const [id, n] of count) if (inState.has(id)) { stories += n; active++; }
+    out.push({
+      state, week: weekKey(start), start, label: weekLabel(start), stories, councils: active, councilsCarried: inState.size,
+      regions: regions.map((f) => ({
+        id: f.id, name: f.name,
+        stories: f.council_ids.reduce((s, id) => s + (count.get(id) ?? 0), 0),
+        councils: f.council_ids.filter((id) => count.has(id)).length,
+      })),
+    });
+  }
+  return out;
+}
+
+/** Regions share councils and some reach over a border, so their counts need
+ *  not add up to the state's. */
+const OVERLAP_NOTE = "Regions share councils and some cross a border, so they do not add up to the total.";
+const regionsOverlap = (d: Digest) => d.regions.reduce((s, r) => s + r.stories, 0) !== d.stories;
+/** The ACT has no councils: its stories come from the territory government. */
+const sourceNoun = (state: string) => (state === "act" ? "source" : "council");
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-AU")} ${n === 1 ? one : many}`;
+
+/** The weekly feed for one state: one item a week, linking to the state's page
+ *  where a reader picks a region. `via` tags the link so arrivals can be counted. */
+export function renderDigestRss(state: string, digests: Digest[], site: string, via: string, now: Date = new Date()): string {
+  const name = STATE_NAMES[state];
+  const items = digests.filter((d) => d.stories > 0).map((d) => {
+    const lines = d.regions.map((r) => `${r.name}: ${r.stories}`).join("; ");
+    const overlap = regionsOverlap(d) ? ` ${OVERLAP_NOTE}` : "";
+    return [
+      "    <item>",
+      `      <title>${xmlEscape(`${name}: ${plural(d.stories, "council news story", "council news stories")}, ${d.label}`)}</title>`,
+      `      <link>${xmlEscape(`${site}/${state}?via=${via}&w=${d.week}`)}</link>`,
+      `      <guid isPermaLink="false">digest:${state}:${d.week}</guid>`,
+      `      <pubDate>${new Date(d.start + WEEK_MS).toUTCString()}</pubDate>`,
+      `      <description>${xmlEscape(`${plural(d.stories, "story", "stories")} from ${d.councils} of ${plural(d.councilsCarried, sourceNoun(d.state))} in the week of ${d.label}. By region: ${lines}.${overlap}`)}</description>`,
+      `      <enclosure url="${xmlEscape(`${site}/rss/digest/${state}/${d.week}.svg`)}" type="image/svg+xml" length="0"/>`,
+      "    </item>",
+    ].join("\n");
+  });
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
+    "  <channel>",
+    `    <title>${xmlEscape(`${name} council news: the week in numbers`)}</title>`,
+    `    <link>${xmlEscape(`${site}/${state}`)}</link>`,
+    `    <description>${xmlEscape(`How many stories each region of ${name} carried each week. One item a week.`)}</description>`,
+    "    <language>en-au</language>",
+    `    <lastBuildDate>${now.toUTCString()}</lastBuildDate>`,
+    "    <ttl>360</ttl>",
+    `    <atom:link href="${xmlEscape(`${site}/rss/digest/${state}.xml`)}" rel="self" type="application/rss+xml"/>`,
+    ...items,
+    "  </channel>",
+    "</rss>",
+    "",
+  ].join("\n");
+}
+
+/** The week as a picture, 1080 wide and up to 1350 tall: every region with its story count, and
+ *  where to go to follow one. Drawn as SVG so it is plain text here; whatever
+ *  posts it turns it into a PNG. */
+export function renderDigestTile(d: Digest, site: string): string {
+  const W = 1080, MAX_H = 1350, L = 72, R = W - 72;
+  const INK = "#141414", INK2 = "#4a4a4a", INK3 = "#6f6a62", BG = "#f7f4ef", RULE = "#e5ded3", BAR = "#505B33", WIRE = "#F3541A";
+  const SERIF = "Georgia, 'Times New Roman', 'DejaVu Serif', serif";
+  const SANS = "-apple-system, 'Segoe UI', 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif";
+  const e = xmlEscape;
+  // As tall as its regions need, up to 4:5: a state with four regions is a
+  // short picture, not a tall one that is mostly empty.
+  const top = 388, foot = 190;
+  const n = Math.max(1, d.regions.length);
+  const row = Math.min(64, (MAX_H - foot - top) / n);
+  const H = Math.round(top + n * row + foot);
+  const font = Math.round(Math.min(30, row * 0.56));
+  const barH = Math.max(6, Math.round(row * 0.22));
+  const labelW = 430, barX = L + labelW, barMax = R - 96 - barX;
+  const max = Math.max(1, ...d.regions.map((r) => r.stories));
+  const rows = d.regions.map((r, i) => {
+    const y = top + i * row + row / 2;
+    const w = r.stories ? Math.max(4, Math.round((r.stories / max) * barMax)) : 0;
+    return [
+      `<text x="${L}" y="${(y + font * 0.35).toFixed(1)}" font-family="${SANS}" font-size="${font}" fill="${INK}">${e(r.name)}</text>`,
+      w ? `<rect x="${barX}" y="${(y - barH / 2).toFixed(1)}" width="${w}" height="${barH}" rx="${Math.min(4, barH / 2)}" fill="${BAR}"/>` : "",
+      `<text x="${R}" y="${(y + font * 0.35).toFixed(1)}" font-family="${SANS}" font-size="${font}" font-weight="600" fill="${INK}" text-anchor="end">${r.stories}</text>`,
+    ].join("");
+  }).join("\n");
+  const host = site.replace(/^https?:\/\//, "");
+  // The longest name, Australian Capital Territory, has to fit the width.
+  const name = STATE_NAMES[d.state];
+  const nameSize = Math.min(76, Math.floor((R - L) / (name.length * 0.56)));
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${e(`${STATE_NAMES[d.state]} council news, ${d.label}: ${d.stories} stories`)}">`,
+    `<rect width="${W}" height="${H}" fill="${BG}"/>`,
+    `<rect x="${L}" y="70" width="14" height="14" fill="${WIRE}"/>`,
+    `<text x="${L + 28}" y="84" font-family="${SANS}" font-size="22" font-weight="600" letter-spacing="3" fill="${INK2}">COUNCIL NEWS WIRE</text>`,
+    `<text x="${L}" y="176" font-family="${SERIF}" font-size="${nameSize}" font-weight="700" fill="${INK}">${e(name)}</text>`,
+    `<text x="${L}" y="226" font-family="${SANS}" font-size="30" fill="${INK2}">Council news, ${e(d.label)}</text>`,
+    `<text x="${L}" y="312" font-family="${SERIF}" font-size="52" font-weight="700" fill="${INK}">${e(plural(d.stories, "story", "stories"))}</text>`,
+    `<text x="${R}" y="312" font-family="${SANS}" font-size="28" fill="${INK2}" text-anchor="end">from ${d.councils} of ${e(plural(d.councilsCarried, sourceNoun(d.state)))}</text>`,
+    `<rect x="${L}" y="344" width="${R - L}" height="2" fill="${RULE}"/>`,
+    `<text x="${L}" y="${top - 14}" font-family="${SANS}" font-size="20" letter-spacing="2" fill="${INK3}">STORIES BY REGION</text>`,
+    rows,
+    `<rect x="${L}" y="${H - 168}" width="${R - L}" height="2" fill="${RULE}"/>`,
+    regionsOverlap(d) ? `<text x="${L}" y="${H - 124}" font-family="${SANS}" font-size="22" fill="${INK3}">${e(OVERLAP_NOTE)}</text>` : "",
+    `<text x="${L}" y="${H - 70}" font-family="${SANS}" font-size="30" fill="${INK}">Follow your region: <tspan font-weight="700" fill="${BAR}">${e(`${host}/${d.state}`)}</tspan></text>`,
+    "</svg>",
+    "",
+  ].filter(Boolean).join("\n");
+}

@@ -8,6 +8,7 @@ import {
   classifyClient, viewerDid, hashId, cacheKey, legacyRedirect, buildAreas,
   pagePath, feedPath, quietNote, emailUrl, renderNotFound, NOT_COVERED, parseFollow, FOLLOW_STEPS, parseVisit, classifySource, storedHost, countable, viaTag, STATES, canonicalFeedPath,
   readCapped, toBase64, fromDomain, cleanDomain,
+  weekStart, weekKey, weekFromKey, weekLabel, digestCouncilIds, buildDigests, renderDigestRss, renderDigestTile, type Feed,
 } from "../src/lib.ts";
 
 const DID = "did:plc:publisher";
@@ -478,4 +479,99 @@ test("cleanDomain accepts a plain domain only", () => {
   assert.equal(cleanDomain("%.gov.au"), "");
   assert.equal(cleanDomain("gov"), "");
   assert.equal(cleanDomain(null), "");
+});
+
+// ---- Weekly state digest ------------------------------------------------------
+
+const utc = (s: string) => Date.parse(s);
+
+test("a digest week runs Monday to Sunday in UTC+10", () => {
+  // Monday 14 Dec 2026 00:00 AEST is Sunday 13 Dec 14:00 UTC.
+  const start = utc("2026-12-13T14:00:00Z");
+  assert.equal(weekStart(utc("2026-12-13T14:00:00Z")), start);
+  assert.equal(weekStart(utc("2026-12-13T13:59:59Z")), start - 7 * 86400_000);
+  assert.equal(weekStart(utc("2026-12-20T13:59:59Z")), start);
+  assert.equal(weekKey(start), "2026-12-14");
+  assert.equal(weekFromKey("2026-12-14"), start);
+  assert.equal(weekFromKey("2026-12-15"), null); // a Tuesday
+  assert.equal(weekFromKey("2026-13-40"), null);
+  assert.equal(weekFromKey("../../x"), null);
+});
+
+test("weekLabel names the seven days", () => {
+  assert.equal(weekLabel(utc("2026-12-13T14:00:00Z")), "14 to 20 December 2026");
+  assert.equal(weekLabel(utc("2026-11-29T14:00:00Z")), "30 November to 6 December 2026");
+  assert.equal(weekLabel(utc("2026-12-27T14:00:00Z")), "28 December 2026 to 3 January 2027");
+});
+
+const D_COUNCILS = [
+  { id: "a", state: "vic" }, { id: "b", state: "vic" }, { id: "c", state: "vic" }, { id: "x", state: "nsw" },
+];
+const D_FEEDS: Feed[] = [
+  { id: "vic-one", name: "Region One", state: "VIC", kind: "region", description: "", council_ids: ["a", "b"] },
+  { id: "vic-border", name: "Border & Rivers", state: "VIC", kind: "region", description: "", council_ids: ["b", "x"] },
+  { id: "nsw-one", name: "Elsewhere", state: "NSW", kind: "region", description: "", council_ids: ["x"] },
+];
+const D_NOW = utc("2026-12-23T02:00:00Z"); // in the week of 21 Dec
+const D_ROWS = [
+  { council_id: "a", posted_at: "2026-12-14T01:00:00Z" },
+  { council_id: "a", posted_at: "2026-12-20T13:59:00Z" }, // last minute of the week
+  { council_id: "b", posted_at: "2026-12-16T00:00:00+11:00" },
+  { council_id: "x", posted_at: "2026-12-17T00:00:00Z" }, // over the border, in a Victorian region
+  { council_id: "a", posted_at: "2026-12-20T14:00:00Z" }, // the next week, not finished
+  { council_id: "c", posted_at: "2026-12-08T00:00:00Z" }, // the week before
+];
+
+test("buildDigests counts finished weeks only, by state and by region", () => {
+  const ds = buildDigests("vic", D_ROWS, D_FEEDS, D_COUNCILS, D_NOW);
+  assert.equal(ds.length, 4);
+  const d = ds[0];
+  assert.equal(d.week, "2026-12-14");
+  assert.equal(d.stories, 3); // the story from over the border is not Victoria's
+  assert.equal(d.councils, 2);
+  assert.equal(d.councilsCarried, 3);
+  assert.deepEqual(d.regions, [
+    { id: "vic-one", name: "Region One", stories: 3, councils: 2 },
+    { id: "vic-border", name: "Border & Rivers", stories: 2, councils: 2 },
+  ]);
+  assert.equal(ds[1].week, "2026-12-07");
+  assert.equal(ds[1].stories, 1);
+  assert.deepEqual(digestCouncilIds("vic", D_FEEDS, D_COUNCILS).sort(), ["a", "b", "c", "x"]);
+});
+
+test("renderDigestRss gives one item per week with stories, linking to the state page", () => {
+  const xml = renderDigestRss("vic", buildDigests("vic", D_ROWS, D_FEEDS, D_COUNCILS, D_NOW), "https://example.org", "li");
+  assert.equal((xml.match(/<item>/g) || []).length, 2); // two weeks had stories
+  assert.match(xml, /<title>Victoria: 3 council news stories, 14 to 20 December 2026<\/title>/);
+  assert.match(xml, /<link>https:\/\/example\.org\/vic\?via=li&amp;w=2026-12-14<\/link>/);
+  assert.match(xml, /<guid isPermaLink="false">digest:vic:2026-12-14<\/guid>/);
+  assert.match(xml, /<pubDate>Sun, 20 Dec 2026 14:00:00 GMT<\/pubDate>/);
+  assert.match(xml, /Region One: 3; Border &amp; Rivers: 2\./);
+  assert.match(xml, /1 council news story, 7 to 13 December 2026/);
+  assert.match(xml, /enclosure url="https:\/\/example\.org\/rss\/digest\/vic\/2026-12-14\.svg"/);
+});
+
+test("renderDigestTile lists every region, escaped, with the place to follow", () => {
+  const svg = renderDigestTile(buildDigests("vic", D_ROWS, D_FEEDS, D_COUNCILS, D_NOW)[0], "https://example.org");
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1080" height="706"/); // two regions: a short picture
+  const many: Feed[] = Array.from({ length: 23 }, (_, i) => ({ id: `r${i}`, name: `Region ${i}`, state: "VIC", kind: "region", description: "", council_ids: ["a"] }));
+  assert.match(renderDigestTile(buildDigests("vic", D_ROWS, many, D_COUNCILS, D_NOW)[0], "https://example.org"), /width="1080" height="1350"/);
+  assert.match(svg, />Victoria</);
+  assert.match(svg, />3 stories</);
+  assert.match(svg, />from 2 of 3 councils</);
+  assert.match(svg, />Region One</);
+  assert.match(svg, />Border &amp; Rivers</);
+  assert.match(svg, />example\.org\/vic</);
+  assert.ok(!svg.includes("<script"));
+  assert.match(svg, /do not add up to the total/); // 3 + 2 is not 3
+});
+
+test("the longest state name is set smaller, and the ACT has sources, not councils", () => {
+  const feeds: Feed[] = [{ id: "act-one", name: "Canberra", state: "ACT", kind: "region", description: "", council_ids: ["g"] }];
+  const d = buildDigests("act", [{ council_id: "g", posted_at: "2026-12-15T00:00:00Z" }], feeds, [{ id: "g", state: "act" }], D_NOW)[0];
+  const svg = renderDigestTile(d, "https://example.org");
+  const size = Number(/font-size="(\d+)" font-weight="700" fill="#141414">Australian Capital Territory</.exec(svg)![1]);
+  assert.ok(size < 76 && size * 28 * 0.56 <= 936);
+  assert.match(svg, />from 1 of 1 source</);
+  assert.ok(!svg.includes("do not add up")); // one region, same count
 });
