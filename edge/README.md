@@ -37,8 +37,8 @@ everything else to the same path on `councilnewswire.au` (see
 | `/vic`, `/area/<feed-id>`, `/council/<council-id>` | The page for people: latest stories and how to follow. Opening an `/rss/….xml` address in a browser goes there |
 | `/rss/areas.json` | Every region and council, for the website's search |
 | `/rss/feeds.opml` | All of the above, for importing into a reader |
-| `/rss/digest/<state>.xml` | The state's week in numbers: one item per finished week, with stories per region |
-| `/rss/digest/<state>/<monday>.svg` | That week as a picture, e.g. `/rss/digest/vic/2026-12-14.svg` |
+| `/rss/digest/<edition>.xml` | A state's week in numbers: one item per finished week, with stories per region. Editions: `nsw`, `vic`, `qld`, `wa`, `sa`, `tas`, `territories` |
+| `/rss/digest/<edition>/<first day>.svg` | That week as a picture, e.g. `/rss/digest/vic/2026-12-15.svg` |
 | `/.well-known/did.json` | The feed generator's `did:web` document |
 | `/xrpc/app.bsky.feed.describeFeedGenerator` | The feeds this service offers |
 | `/xrpc/app.bsky.feed.getFeedSkeleton` | A feed's posts (called by Bluesky) |
@@ -130,19 +130,25 @@ PUBLISHER_DID=did:plc:example cf dev       # http://localhost:5173 with a local 
 
 ## The week in numbers
 
-`/rss/digest/<state>.xml` has one item for each of the last four finished
-weeks: how many stories the state's councils published and how many each
-region carried. It exists for places that suit one post a week, not one per
-story. Each item links to the state's page, where a reader picks a region to
+Seven editions, one for each day of the week: New South Wales on Monday, then
+Victoria, Queensland, Western Australia, South Australia and Tasmania, and the
+ACT and Northern Territory together on Sunday (`territories`).
+
+`/rss/digest/<edition>.xml` has one item for each of the last four finished
+weeks: how many stories the edition's councils published and how many each
+region carried. It exists for places that suit one post a week per state, not
+one per story. Each item links to the page where a reader picks a region to
 follow, with `?via=li` on the link so arrivals can be counted.
 
-- A week runs Monday to Sunday in UTC+10, the same seven days in every state.
+- An edition's week is the seven days before its day, cut in UTC+10, so each
+  is fresh when it comes out.
 - Regions are listed in the order of `config/feeds.json`, so a region sits in
   the same place every week. Nothing is ranked or chosen.
 - Regions share councils and some reach over a border, so their counts need
-  not add up to the state's. The feed and the picture both say so.
+  not add up to the edition's. The feed and the picture both say so.
 - The picture is SVG, 1080 wide and as tall as the regions need (at most
-  1350). Whatever posts it somewhere that wants a PNG converts it.
+  1350), with the brand mark top right. Whatever posts it somewhere that
+  wants a PNG converts it.
 
 ## Mailbox
 
