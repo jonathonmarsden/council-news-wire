@@ -22,8 +22,10 @@ programs are published across 500+ separate council websites that few
 residents visit.
 
 This project closes that gap. It reads each council's public news page once a
-day and publishes the headline, with a link back to the council's own site, on
-a free page and feed for that council, its region and its state. There is no
+day and publishes the headline and opening lines, with a link back to the
+council's own site, on a free page and feed for that council, its region and
+its state. It links to council news; it does not republish it: the story
+itself stays on the council's website. There is no
 paywall and no advertising, and
 nobody picks the stories: the rules for what is left out are
 [published](docs/WHAT_IS_NOT_CARRIED.md). Every post sends readers to the
@@ -67,7 +69,8 @@ Councils are configuration, not code: adding one is a JSON entry in
   are recorded differently. Silent degradation is treated as the primary bug
   class, because it is the one that hides for months.
 - **Exactly once.** Articles are claimed atomically before publishing.
-- **Data minimisation.** Headline, URL, date, excerpt. Nothing else is
+- **Data minimisation.** Headline, URL, date and a short excerpt, plus the
+  story page's own link-preview image and description. Nothing else is
   collected or stored.
 - **Polite by default.** One pass per council per day, capped retries, and an
   identifiable User-Agent for councils that ask for one.
