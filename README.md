@@ -1,7 +1,7 @@
 # Council News Wire
 
 Collects publicly published news from Australia's local councils and
-republishes it as attributed links, in one place: a website, RSS feeds, email
+links to it, with attribution, in one place: a website, RSS feeds, email
 and Bluesky. You can follow a single council, one of 89 regions, or a whole
 state or territory.
 
